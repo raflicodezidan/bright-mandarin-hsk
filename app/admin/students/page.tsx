@@ -19,6 +19,7 @@ import { StudentTeacherAssignment } from "@/components/admin/students/student-te
 import { createClient } from "@/lib/supabase/server";
 import { isOwnerRole, requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
+import { UserAvatar } from "@/components/ui/user-avatar";
 
 export const metadata = { title: "Murid" };
 
@@ -83,7 +84,7 @@ export default async function StudentsPage({
 
   let query = supabase
     .from("profiles")
-    .select("id, username, full_name, is_active, created_at", { count: "exact" })
+    .select("id, username, full_name, avatar_path, is_active, created_at", { count: "exact" })
     .eq("role", "student");
 
   if (q) {
@@ -231,8 +232,15 @@ export default async function StudentsPage({
                       <TableCell className="font-mono text-xs tabular">
                         {(page - 1) * PAGE_SIZE + index + 1}
                       </TableCell>
-                      <TableCell className="text-left font-medium">
-                        {student.full_name}
+                      <TableCell className="text-left">
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar
+                            name={student.full_name}
+                            avatarPath={student.avatar_path}
+                            size="sm"
+                          />
+                          <span className="font-medium">{student.full_name}</span>
+                        </div>
                       </TableCell>
                       <TableCell className="text-left whitespace-nowrap font-mono text-xs tabular">
                         {student.username}
@@ -271,6 +279,7 @@ export default async function StudentsPage({
                               id: student.id,
                               fullName: student.full_name,
                               username: student.username,
+                              avatarPath: student.avatar_path,
                               isActive: student.is_active,
                             }}
                           />

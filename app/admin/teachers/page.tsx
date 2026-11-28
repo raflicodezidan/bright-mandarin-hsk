@@ -17,6 +17,7 @@ import { TeacherRowActions } from "@/components/admin/teachers/teacher-row-actio
 import { createClient } from "@/lib/supabase/server";
 import { requireOwner } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
+import { UserAvatar } from "@/components/ui/user-avatar";
 
 export const metadata = { title: "Guru" };
 
@@ -24,7 +25,7 @@ export default async function TeachersPage() {
   await requireOwner();
   const supabase = await createClient();
 
-  const [kpiResult, studentsResult, assignmentsResult] = await Promise.all([
+  const [kpiResult, studentsResult, assignmentsResult, teacherProfilesResult] = await Promise.all([
     supabase.rpc("owner_teacher_kpis"),
     supabase
       .from("profiles")
@@ -35,7 +36,15 @@ export default async function TeachersPage() {
       .from("teacher_students")
       .select("student_id")
       .is("ended_at", null),
+    supabase
+      .from("profiles")
+      .select("id, avatar_path")
+      .eq("role", "teacher"),
   ]);
+
+  const teacherAvatarMap = new Map(
+    (teacherProfilesResult.data ?? []).map((p) => [p.id, p.avatar_path]),
+  );
 
   const teachers = kpiResult.data ?? [];
   const activeTeachers = teachers.filter((teacher) => teacher.is_active);
@@ -126,13 +135,20 @@ export default async function TeachersPage() {
                   <TableCell className="font-mono text-xs tabular">
                     {index + 1}
                   </TableCell>
-                  <TableCell className="text-left font-medium">
-                    <Link
-                      href={`/admin/teachers/${teacher.teacher_id}`}
-                      className="hover:text-primary hover:underline"
-                    >
-                      {teacher.full_name}
-                    </Link>
+                  <TableCell className="text-left">
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar
+                        name={teacher.full_name}
+                        avatarPath={teacherAvatarMap.get(teacher.teacher_id) ?? null}
+                        size="sm"
+                      />
+                      <Link
+                        href={`/admin/teachers/${teacher.teacher_id}`}
+                        className="font-medium hover:text-primary hover:underline"
+                      >
+                        {teacher.full_name}
+                      </Link>
+                    </div>
                   </TableCell>
                   <TableCell className="text-left font-mono text-xs tabular text-text-muted">
                     {teacher.username}

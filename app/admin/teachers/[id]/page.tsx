@@ -20,6 +20,7 @@ import { UnassignStudentButton } from "@/components/admin/teachers/unassign-stud
 import { createClient } from "@/lib/supabase/server";
 import { requireOwner } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
+import { UserAvatar } from "@/components/ui/user-avatar";
 
 export const metadata = { title: "Detail guru" };
 
@@ -45,7 +46,7 @@ export default async function TeacherDetailPage({
 
   const teacherResult = await supabase
     .from("profiles")
-    .select("id, full_name, username, is_active")
+    .select("id, full_name, username, is_active, avatar_path")
     .eq("id", id)
     .eq("role", "teacher")
     .maybeSingle();
@@ -218,6 +219,7 @@ export default async function TeacherDetailPage({
       <PageHeader
         title={teacher.full_name}
         description={`@${teacher.username} · ${rows.length} murid diampu`}
+        avatar={<UserAvatar name={teacher.full_name} avatarPath={teacher.avatar_path} size="lg" />}
         actions={
           <>
             <TeacherRowActions
@@ -225,6 +227,7 @@ export default async function TeacherDetailPage({
                 id: teacher.id,
                 fullName: teacher.full_name,
                 username: teacher.username,
+                avatarPath: teacher.avatar_path,
                 isActive: teacher.is_active,
               }}
             />

@@ -19,6 +19,7 @@ export type TeacherRow = {
   id: string;
   fullName: string;
   username: string;
+  avatarPath?: string | null;
   isActive: boolean;
 };
 

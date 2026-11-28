@@ -5,6 +5,7 @@ export type PageHeaderProps = {
   title: string;
   description?: string;
   actions?: React.ReactNode;
+  avatar?: React.ReactNode;
   className?: string;
 };
 
@@ -12,6 +13,7 @@ export function PageHeader({
   title,
   description,
   actions,
+  avatar,
   className,
 }: PageHeaderProps) {
   return (
@@ -21,11 +23,14 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="flex flex-col gap-2">
-        <h1 className="text-xl font-semibold tracking-[-0.02em] text-[#18181B]">{title}</h1>
-        {description ? (
-          <p className="text-sm text-text-muted">{description}</p>
-        ) : null}
+      <div className="flex items-start gap-3">
+        {avatar ? <div className="shrink-0 pt-0.5">{avatar}</div> : null}
+        <div className="flex flex-col gap-2">
+          <h1 className="text-xl font-semibold tracking-[-0.02em] text-[#18181B]">{title}</h1>
+          {description ? (
+            <p className="text-sm text-text-muted">{description}</p>
+          ) : null}
+        </div>
       </div>
       {actions ? (
         <div className="flex shrink-0 items-center gap-3">{actions}</div>
