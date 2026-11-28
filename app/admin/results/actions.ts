@@ -41,3 +41,45 @@ export async function resetAttemptAction(
   revalidatePath(`/admin/results/${attemptId}`);
   return { ok: true };
 }
+
+const updateTeacherNotesSchema = z.object({
+  attemptId: z.string().uuid(),
+  notes: z.string().max(2000, "Catatan maksimal 2000 karakter."),
+});
+
+export type UpdateTeacherNotesResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+export async function updateTeacherNotesAction(
+  attemptId: string,
+  notes: string,
+): Promise<UpdateTeacherNotesResult> {
+  const session = await getSessionProfile();
+  if (!session || !isStaffRole(session.profile.role)) {
+    return { ok: false, error: "Akses ditolak." };
+  }
+
+  const parsed = updateTeacherNotesSchema.safeParse({ attemptId, notes });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Input tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_attempt_teacher_notes", {
+    p_attempt_id: parsed.data.attemptId,
+    p_notes: parsed.data.notes.trim(),
+  });
+
+  if (error) {
+    return {
+      ok: false,
+      error: databaseErrorMessage(error, "Gagal menyimpan catatan evaluasi guru."),
+    };
+  }
+
+  revalidatePath("/admin/monitoring");
+  revalidatePath("/admin/results");
+  revalidatePath(`/admin/results/${attemptId}`);
+  return { ok: true };
+}

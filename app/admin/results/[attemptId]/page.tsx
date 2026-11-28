@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ResetAttemptButton } from "@/components/admin/results/reset-attempt-button";
+import { AttemptTeacherNotesCard } from "@/components/admin/results/attempt-teacher-notes-card";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime, formatDuration } from "@/lib/format";
@@ -192,6 +193,13 @@ export default async function ResultDetailPage({
             </div>
           </dl>
         </Card>
+
+        {/* Catatan / Feedback Guru & Owner */}
+        <AttemptTeacherNotesCard
+          attemptId={attempt.data.id}
+          initialNotes={attempt.data.teacher_notes}
+          updatedAt={attempt.data.teacher_notes_updated_at}
+        />
 
         <section className="flex flex-col gap-4">
           <h2 className="text-lg font-semibold text-text">Rincian jawaban</h2>

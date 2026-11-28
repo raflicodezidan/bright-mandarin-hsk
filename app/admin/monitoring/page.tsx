@@ -17,6 +17,11 @@ export type StudentAttemptSummary = {
   percentage: number;
   correctCount: number;
   totalCount: number;
+  listeningCorrect: number | null;
+  listeningTotal: number | null;
+  readingCorrect: number | null;
+  readingTotal: number | null;
+  teacherNotes: string | null;
   submittedAt: string | null;
   status: "submitted" | "expired";
 };
@@ -79,7 +84,7 @@ export default async function OwnerMonitoringPage() {
       ? supabase
           .from("attempts")
           .select(
-            "id, student_id, status, correct_count, total_count, submitted_at, tests(title, level)",
+            "id, student_id, status, correct_count, total_count, listening_correct, listening_total, reading_correct, reading_total, teacher_notes, submitted_at, tests(title, level)",
           )
           .in("student_id", studentIds)
           .in("status", ["submitted", "expired"])
@@ -105,6 +110,11 @@ export default async function OwnerMonitoringPage() {
       percentage: pct,
       correctCount: att.correct_count ?? 0,
       totalCount: att.total_count,
+      listeningCorrect: att.listening_correct,
+      listeningTotal: att.listening_total,
+      readingCorrect: att.reading_correct,
+      readingTotal: att.reading_total,
+      teacherNotes: att.teacher_notes ?? null,
       submittedAt: att.submitted_at,
       status: att.status as "submitted" | "expired",
     });

@@ -220,34 +220,67 @@ function StudentRowView({ student }: { student: StudentMonitorData }) {
             Riwayat Evaluasi ({student.attempts.length} pengerjaan)
           </p>
           <div className="flex flex-col gap-1.5">
-            {student.attempts.map((att) => (
-              <div
-                key={att.id}
-                className="flex items-center justify-between rounded-[2px] border border-[#DCD9D0] bg-[#FFFFFF] px-3 py-2 text-xs"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-[#18181B]">
-                    {att.testTitle}
-                  </span>
-                  <Badge tone="neutral">HSK {att.testLevel}</Badge>
+            {student.attempts.map((att) => {
+              const listenPct =
+                att.listeningTotal && att.listeningTotal > 0
+                  ? Math.round(((att.listeningCorrect ?? 0) / att.listeningTotal) * 100)
+                  : null;
+              const readPct =
+                att.readingTotal && att.readingTotal > 0
+                  ? Math.round(((att.readingCorrect ?? 0) / att.readingTotal) * 100)
+                  : null;
+
+              return (
+                <div
+                  key={att.id}
+                  className="flex flex-col gap-2 rounded-[2px] border border-[#DCD9D0] bg-[#FFFFFF] p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[#18181B]">
+                        {att.testTitle}
+                      </span>
+                      <Badge tone="neutral">HSK {att.testLevel}</Badge>
+                      <span className="font-mono text-[11px] text-[#71717A]">
+                        {att.submittedAt ? formatDateTime(att.submittedAt) : "-"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      {/* Breakdown Listening & Reading */}
+                      {listenPct !== null && (
+                        <span className="flex items-center gap-1 font-mono text-[11px] text-[#1B5E3A]">
+                          🎧 Listen: {listenPct}%
+                        </span>
+                      )}
+                      {readPct !== null && (
+                        <span className="flex items-center gap-1 font-mono text-[11px] text-[#2563EB]">
+                          📖 Read: {readPct}%
+                        </span>
+                      )}
+                      <span className="font-mono tabular text-[#71717A]">
+                        {att.correctCount}/{att.totalCount} poin
+                      </span>
+                      <ScoreBar percentage={att.percentage} />
+                      <Link
+                        href={`/admin/results/${att.id}`}
+                        className="text-primary underline-offset-2 hover:underline font-medium"
+                      >
+                        Detail & Catatan →
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Tampilkan Catatan Guru bila sudah ada */}
+                  {att.teacherNotes && (
+                    <div className="rounded-[2px] border-l-2 border-[#18181B] bg-[#F8F7F3] px-2.5 py-1.5 text-[11px] text-[#52525B]">
+                      <span className="font-semibold text-[#18181B]">Catatan Guru: </span>
+                      {att.teacherNotes}
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-4">
-                  <span className="font-mono tabular text-[#71717A]">
-                    {att.correctCount}/{att.totalCount} benar
-                  </span>
-                  <ScoreBar percentage={att.percentage} />
-                  <span className="font-mono text-[11px] text-[#71717A]">
-                    {att.submittedAt ? formatDateTime(att.submittedAt) : "-"}
-                  </span>
-                  <Link
-                    href={`/admin/results/${att.id}`}
-                    className="text-primary underline-offset-2 hover:underline font-medium"
-                  >
-                    Detail
-                  </Link>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

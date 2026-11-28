@@ -312,6 +312,8 @@ export type Database = {
           listening_total: number | null;
           reading_correct: number | null;
           reading_total: number | null;
+          teacher_notes: string | null;
+          teacher_notes_updated_at: string | null;
         };
         Insert: {
           id?: string;
@@ -327,6 +329,8 @@ export type Database = {
           listening_total?: number | null;
           reading_correct?: number | null;
           reading_total?: number | null;
+          teacher_notes?: string | null;
+          teacher_notes_updated_at?: string | null;
         };
         Update: {
           id?: string;
@@ -342,6 +346,8 @@ export type Database = {
           listening_total?: number | null;
           reading_correct?: number | null;
           reading_total?: number | null;
+          teacher_notes?: string | null;
+          teacher_notes_updated_at?: string | null;
         };
         Relationships: [
           {
@@ -544,6 +550,10 @@ export type Database = {
       };
       reset_attempt: {
         Args: { p_attempt_id: string };
+        Returns: undefined;
+      };
+      update_attempt_teacher_notes: {
+        Args: { p_attempt_id: string; p_notes: string };
         Returns: undefined;
       };
       save_question: {
