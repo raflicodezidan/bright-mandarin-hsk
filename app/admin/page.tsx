@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
+import { LinkButton } from "@/components/ui/link-button";
 import { StatCard } from "@/components/ui/stat-card";
 import { StorageCard } from "@/components/admin/storage-card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -140,19 +141,13 @@ export default async function AdminDashboardPage() {
                   </Badge>
                 ) : null}
               </div>
-              <div className="flex items-center gap-4">
-                <Link
-                  href="/admin/monitoring"
-                  className="text-xs font-semibold text-primary underline-offset-2 hover:underline"
-                >
-                  Pantau Nilai Murid →
-                </Link>
-                <Link
-                  href="/admin/teachers"
-                  className="text-xs text-text-muted underline-offset-2 hover:underline"
-                >
+              <div className="flex items-center gap-2">
+                <LinkButton href="/admin/monitoring" variant="primary" size="sm">
+                  Pantau Nilai Murid
+                </LinkButton>
+                <LinkButton href="/admin/teachers" variant="secondary" size="sm">
                   Kelola guru
-                </Link>
+                </LinkButton>
               </div>
             </div>
 
