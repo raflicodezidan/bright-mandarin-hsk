@@ -12,10 +12,11 @@ import {
   HardDrive,
   LayoutDashboard,
   Menu,
+  Settings,
   Users,
   X,
 } from "lucide-react";
-import { UserAvatar, AvatarUploadButton } from "@/components/ui/user-avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
 import type { ProfileRole } from "@/lib/auth";
 
@@ -76,6 +77,13 @@ const NAV_ITEMS: {
     icon: HardDrive,
     exact: false,
     roles: ["owner", "admin"],
+  },
+  {
+    href: "/admin/settings",
+    label: "Pengaturan",
+    icon: Settings,
+    exact: false,
+    roles: ["owner", "admin", "teacher"],
   },
 ];
 
@@ -197,7 +205,12 @@ export function AdminShell({
         <Navigation pathname={pathname} role={role} onNavigate={closeDrawer} />
       </div>
       <div className="border-t border-[#DCD9D0] p-3">
-        <div className="mb-3 flex min-w-0 items-center gap-2.5">
+        <Link
+          href="/admin/settings"
+          onClick={closeDrawer}
+          className="mb-3 flex min-w-0 items-center gap-2.5 rounded-[2px] p-1.5 transition-colors hover:bg-[#E2DFD5]"
+          title="Buka Pengaturan Akun"
+        >
           <UserAvatar
             name={userName ?? roleLabel}
             avatarPath={avatarPath}
@@ -211,13 +224,7 @@ export function AdminShell({
               {email ? `${email} · ${roleLabel}` : roleLabel}
             </p>
           </div>
-        </div>
-        <div className="mb-2.5">
-          <AvatarUploadButton
-            name={userName ?? roleLabel}
-            currentAvatarPath={avatarPath}
-          />
-        </div>
+        </Link>
         <div className="[&_button]:w-full">{logout}</div>
       </div>
     </>

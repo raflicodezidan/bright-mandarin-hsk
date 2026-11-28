@@ -210,3 +210,122 @@ export async function deleteStudentAction(input: {
   revalidatePath("/admin/students");
   return { ok: true, data: undefined };
 }
+
+export async function updateStudentAvatarAction(
+  studentId: string,
+  formData: FormData,
+): Promise<ActionResult<{ avatarPath: string }>> {
+  const session = await getSessionProfile();
+  if (!session || !session.profile.is_active) {
+    return { ok: false, error: "Akses ditolak." };
+  }
+
+  const isOwner = isOwnerRole(session.profile.role);
+  const admin = createAdminClient();
+
+  if (!isOwner) {
+    if (session.profile.role !== "teacher") {
+      return { ok: false, error: "Hanya Owner dan Guru yang dapat mengubah foto murid." };
+    }
+    const assignment = await admin
+      .from("teacher_students")
+      .select("id")
+      .eq("teacher_id", session.profile.id)
+      .eq("student_id", studentId)
+      .is("ended_at", null)
+      .maybeSingle();
+
+    if (!assignment.data) {
+      return { ok: false, error: "Anda tidak mengampu murid ini." };
+    }
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size < 1) {
+    return { ok: false, error: "File foto tidak ditemukan." };
+  }
+
+  const mime = file.type;
+  const ext = mime === "image/webp" ? "webp" : mime === "image/png" ? "png" : "jpg";
+  const { randomUUID } = await import("node:crypto");
+  const avatarPath = `avatars/${randomUUID()}.${ext}`;
+
+  const target = await admin
+    .from("profiles")
+    .select("avatar_path")
+    .eq("id", studentId)
+    .eq("role", "student")
+    .maybeSingle();
+
+  if (!target.data) {
+    return { ok: false, error: "Murid tidak ditemukan." };
+  }
+
+  const { STORAGE_BUCKET } = await import("@/lib/storage-constants");
+  if (target.data.avatar_path?.startsWith("avatars/")) {
+    await admin.storage.from(STORAGE_BUCKET).remove([target.data.avatar_path]);
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const uploaded = await admin.storage.from(STORAGE_BUCKET).upload(avatarPath, buffer, {
+    contentType: mime,
+    upsert: false,
+  });
+
+  if (uploaded.error) {
+    return { ok: false, error: "Gagal menyimpan foto murid ke storage." };
+  }
+
+  await admin.from("profiles").update({ avatar_path: avatarPath }).eq("id", studentId);
+
+  revalidatePath("/admin/students");
+  revalidatePath("/admin/monitoring");
+  return { ok: true, data: { avatarPath } };
+}
+
+export async function removeStudentAvatarAction(
+  studentId: string,
+): Promise<ActionResult> {
+  const session = await getSessionProfile();
+  if (!session || !session.profile.is_active) {
+    return { ok: false, error: "Akses ditolak." };
+  }
+
+  const isOwner = isOwnerRole(session.profile.role);
+  const admin = createAdminClient();
+
+  if (!isOwner) {
+    if (session.profile.role !== "teacher") {
+      return { ok: false, error: "Akses ditolak." };
+    }
+    const assignment = await admin
+      .from("teacher_students")
+      .select("id")
+      .eq("teacher_id", session.profile.id)
+      .eq("student_id", studentId)
+      .is("ended_at", null)
+      .maybeSingle();
+
+    if (!assignment.data) {
+      return { ok: false, error: "Anda tidak mengampu murid ini." };
+    }
+  }
+
+  const target = await admin
+    .from("profiles")
+    .select("avatar_path")
+    .eq("id", studentId)
+    .eq("role", "student")
+    .maybeSingle();
+
+  if (target.data?.avatar_path?.startsWith("avatars/")) {
+    const { STORAGE_BUCKET } = await import("@/lib/storage-constants");
+    await admin.storage.from(STORAGE_BUCKET).remove([target.data.avatar_path]);
+  }
+
+  await admin.from("profiles").update({ avatar_path: null }).eq("id", studentId);
+
+  revalidatePath("/admin/students");
+  revalidatePath("/admin/monitoring");
+  return { ok: true, data: undefined };
+}
