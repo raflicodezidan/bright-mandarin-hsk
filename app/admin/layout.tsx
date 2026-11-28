@@ -18,6 +18,7 @@ export default async function AdminLayout({
         role={role}
         userName={profile.full_name}
         email={profile.username}
+        avatarPath={profile.avatar_path}
         logout={
           <form action={logoutAction}>
             <Button type="submit" variant="danger" size="sm">

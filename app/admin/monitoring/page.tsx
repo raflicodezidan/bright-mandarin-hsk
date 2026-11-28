@@ -30,6 +30,7 @@ export type StudentMonitorData = {
   id: string;
   fullName: string;
   username: string;
+  avatarPath: string | null;
   isActive: boolean;
   assignedAt: string;
   completedAttemptsCount: number;
@@ -42,6 +43,7 @@ export type TeacherMonitorData = {
   id: string;
   fullName: string;
   username: string;
+  avatarPath: string | null;
   isActive: boolean;
   studentCount: number;
   overallAverage: number | null;
@@ -56,7 +58,7 @@ export default async function OwnerMonitoringPage() {
   // 1. Ambil semua profil guru
   const teachersResult = await supabase
     .from("profiles")
-    .select("id, full_name, username, is_active")
+    .select("id, full_name, username, avatar_path, is_active")
     .eq("role", "teacher")
     .order("is_active", { ascending: false })
     .order("full_name", { ascending: true });
@@ -77,7 +79,7 @@ export default async function OwnerMonitoringPage() {
     studentIds.length > 0
       ? supabase
           .from("profiles")
-          .select("id, full_name, username, is_active")
+          .select("id, full_name, username, avatar_path, is_active")
           .in("id", studentIds)
       : Promise.resolve({ data: [] }),
     studentIds.length > 0
@@ -146,6 +148,7 @@ export default async function OwnerMonitoringPage() {
           id: profile.id,
           fullName: profile.full_name,
           username: profile.username,
+          avatarPath: profile.avatar_path,
           isActive: profile.is_active,
           assignedAt: asg.assigned_at,
           completedAttemptsCount: attempts.length,
@@ -176,6 +179,7 @@ export default async function OwnerMonitoringPage() {
       id: teacher.id,
       fullName: teacher.full_name,
       username: teacher.username,
+      avatarPath: teacher.avatar_path,
       isActive: teacher.is_active,
       studentCount: students.length,
       overallAverage,

@@ -1,13 +1,17 @@
 import * as React from "react";
 import Image from "next/image";
+import { UserAvatar, AvatarUploadButton } from "@/components/ui/user-avatar";
 
 export type StudentShellProps = {
   children: React.ReactNode;
   userName?: string;
+  avatarPath?: string | null;
   logout?: React.ReactNode;
 };
 
-export function StudentShell({ children, userName, logout }: StudentShellProps) {
+export function StudentShell({ children, userName, avatarPath, logout }: StudentShellProps) {
+  const [profileModal, setProfileModal] = React.useState(false);
+
   return (
     <div className="min-h-screen bg-[#F4F3EF] text-[#18181B]">
       <header className="sticky top-0 z-30 h-[72px] border-b border-[#DCD9D0] bg-[#FAF9F5]">
@@ -24,17 +28,21 @@ export function StudentShell({ children, userName, logout }: StudentShellProps) 
           </div>
           <div className="flex shrink-0 items-center">
             {userName ? (
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-[2px] border border-[#DCD9D0] bg-[#ECEAE3] text-[#52525B]">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="8" r="4" />
-                    <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-                  </svg>
-                </span>
+              <button
+                type="button"
+                onClick={() => setProfileModal((v) => !v)}
+                className="flex items-center gap-2.5 rounded-[2px] p-1 transition-colors hover:bg-[#ECEAE3] text-left"
+                title="Klik untuk ubah foto profil"
+              >
+                <UserAvatar
+                  name={userName}
+                  avatarPath={avatarPath}
+                  size="sm"
+                />
                 <span className="max-w-40 truncate text-[14px] font-medium text-[#18181B]">
                   {userName}
                 </span>
-              </div>
+              </button>
             ) : null}
             {userName ? (
               <span aria-hidden="true" className="mx-4 h-5 w-[1px] bg-[#DCD9D0]" />
@@ -43,6 +51,36 @@ export function StudentShell({ children, userName, logout }: StudentShellProps) 
           </div>
         </div>
       </header>
+
+      {/* Modal Popup Foto Profil Murid */}
+      {profileModal && userName && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4">
+          <div className="w-full max-w-sm rounded-[3px] border border-[#DCD9D0] bg-[#FFFFFF] p-5 shadow-sm">
+            <h2 className="mb-1 text-base font-semibold text-[#18181B]">
+              Foto Profil Murid
+            </h2>
+            <p className="mb-4 text-xs text-[#71717A]">
+              Foto profil ini akan terlihat oleh Guru dan pengajar Bright Mandarin.
+            </p>
+
+            <AvatarUploadButton
+              name={userName}
+              currentAvatarPath={avatarPath}
+            />
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setProfileModal(false)}
+                className="rounded-[2px] border border-[#DCD9D0] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#F4F3EF]"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="w-full px-6 py-10 sm:px-10 lg:px-14">{children}</main>
     </div>
   );

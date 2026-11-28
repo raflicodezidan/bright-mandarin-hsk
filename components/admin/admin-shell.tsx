@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { UserAvatar, AvatarUploadButton } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
 import type { ProfileRole } from "@/lib/auth";
 
@@ -83,19 +84,12 @@ export type AdminShellProps = {
   role: StaffRole;
   userName?: string;
   email?: string;
+  avatarPath?: string | null;
   logout?: React.ReactNode;
 };
 
 function isActive(pathname: string, href: string, exact: boolean): boolean {
   return exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function initialsFor(name: string | undefined): string {
-  if (!name) return "BM";
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "BM";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 function Navigation({
@@ -158,6 +152,7 @@ export function AdminShell({
   role,
   userName,
   email,
+  avatarPath,
   logout,
 }: AdminShellProps) {
   const pathname = usePathname();
@@ -202,11 +197,13 @@ export function AdminShell({
         <Navigation pathname={pathname} role={role} onNavigate={closeDrawer} />
       </div>
       <div className="border-t border-[#DCD9D0] p-3">
-        <div className="mb-3 flex min-w-0 items-center gap-2">
-          <span className="flex size-6 shrink-0 items-center justify-center border border-[#DCD9D0] bg-[#F8F7F3] font-mono text-[10px] font-semibold text-[#18181B]">
-            {initialsFor(userName)}
-          </span>
-          <div className="min-w-0">
+        <div className="mb-3 flex min-w-0 items-center gap-2.5">
+          <UserAvatar
+            name={userName ?? roleLabel}
+            avatarPath={avatarPath}
+            size="sm"
+          />
+          <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold leading-4 text-[#18181B]">
               {userName ?? roleLabel}
             </p>
@@ -214,6 +211,12 @@ export function AdminShell({
               {email ? `${email} · ${roleLabel}` : roleLabel}
             </p>
           </div>
+        </div>
+        <div className="mb-2.5">
+          <AvatarUploadButton
+            name={userName ?? roleLabel}
+            currentAvatarPath={avatarPath}
+          />
         </div>
         <div className="[&_button]:w-full">{logout}</div>
       </div>

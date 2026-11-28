@@ -5,12 +5,12 @@ import Link from "next/link";
 import {
   ChevronDown,
   ChevronRight,
-  GraduationCap,
   User,
   Search,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -145,9 +145,11 @@ function StudentRowView({ student }: { student: StudentMonitorData }) {
       <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between hover:bg-[#F8F7F3] transition-colors">
         {/* Identitas Murid */}
         <div className="flex items-center gap-3 min-w-[200px]">
-          <div className="flex size-7 shrink-0 items-center justify-center rounded-[2px] bg-[#ECEAE3] text-[#52525B]">
-            <User size={14} strokeWidth={1.75} />
-          </div>
+          <UserAvatar
+            name={student.fullName}
+            avatarPath={student.avatarPath}
+            size="sm"
+          />
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-[#18181B]">
@@ -301,9 +303,11 @@ function TeacherCard({ teacher }: { teacher: TeacherMonitorData }) {
         className="flex w-full items-center justify-between bg-[#F8F7F3] px-4 py-3 text-left transition-colors hover:bg-[#ECEAE3]/60 border-b border-[#DCD9D0]"
       >
         <div className="flex items-center gap-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-[2px] bg-[#18181B] text-[#FFFFFF]">
-            <GraduationCap size={16} strokeWidth={1.75} />
-          </div>
+          <UserAvatar
+            name={teacher.fullName}
+            avatarPath={teacher.avatarPath}
+            size="md"
+          />
           <div>
             <div className="flex items-center gap-2">
               <span className="text-base font-semibold text-[#18181B]">

@@ -21,6 +21,7 @@ export type Database = {
           full_name: string;
           role: Database["public"]["Enums"]["user_role"];
           is_active: boolean;
+          avatar_path: string | null;
           created_at: string;
         };
         Insert: {
@@ -29,6 +30,7 @@ export type Database = {
           full_name: string;
           role?: Database["public"]["Enums"]["user_role"];
           is_active?: boolean;
+          avatar_path?: string | null;
           created_at?: string;
         };
         Update: {
@@ -37,6 +39,7 @@ export type Database = {
           full_name?: string;
           role?: Database["public"]["Enums"]["user_role"];
           is_active?: boolean;
+          avatar_path?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -475,6 +478,10 @@ export type Database = {
       };
       unassign_student: {
         Args: { p_student_id: string };
+        Returns: undefined;
+      };
+      update_profile_avatar: {
+        Args: { p_avatar_path: string };
         Returns: undefined;
       };
       set_test_assignments: {
