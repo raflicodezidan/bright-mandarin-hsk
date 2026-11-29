@@ -206,7 +206,6 @@ export default async function OwnerMonitoringPage() {
     <>
       <PageHeader
         title="Pantau Nilai Murid"
-        description="Hierarki laporan performa belajar: Guru → Murid beserta grafik tren nilai terkini."
       />
 
       <div className="flex flex-col gap-6">
