@@ -178,7 +178,7 @@ export default async function AdminDashboardPage() {
                       Rata-rata
                     </TableHead>
                     <TableHead numeric className="w-[12%]">
-                      Nilai &lt; 60
+                      Murid perlu bantuan
                     </TableHead>
                     <TableHead className="w-[18%]">
                       Aktivitas terakhir

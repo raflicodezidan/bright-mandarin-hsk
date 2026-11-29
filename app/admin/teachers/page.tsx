@@ -86,7 +86,7 @@ export default async function TeachersPage() {
             tone={unassignedCount > 0 ? "warning" : "neutral"}
           />
           <StatCard
-            label="Guru dengan murid di bawah 60"
+            label="Guru yang muridnya perlu bantuan"
             value={weakTeachers.length}
             tone={weakTeachers.length > 0 ? "accent" : "neutral"}
           />
