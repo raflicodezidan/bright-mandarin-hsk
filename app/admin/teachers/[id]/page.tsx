@@ -259,7 +259,7 @@ export default async function TeacherDetailPage({
             value={average === null ? "-" : `${Math.round(average)}%`}
           />
           <StatCard
-            label="Murid perlu bantuan"
+            label="Murid perlu perhatian"
             value={weakCount}
             tone={weakCount > 0 ? "accent" : "neutral"}
           />

@@ -228,7 +228,7 @@ export default async function OwnerMonitoringPage() {
             tone="neutral"
           />
           <StatCard
-            label="Murid perlu bantuan"
+            label="Murid perlu perhatian"
             value={totalWeakStudents}
             tone={totalWeakStudents > 0 ? "accent" : "neutral"}
           />
