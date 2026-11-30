@@ -3,50 +3,75 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  ArrowUpRight,
+  BookOpen,
   ChevronDown,
   ChevronRight,
-  User,
+  Headphones,
   Search,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
-  TeacherMonitorData,
-  StudentMonitorData,
   StudentAttemptSummary,
+  StudentMonitorData,
+  TeacherMonitorData,
 } from "@/app/admin/monitoring/page";
 
-// Baris progress mini/indikator visual nilai
-function ScoreBar({ percentage }: { percentage: number }) {
-  const isGood = percentage >= 75;
-  const isMedium = percentage >= 60 && percentage < 75;
+type ScoreTone = "success" | "warning" | "accent";
+type TeacherFilter = "all" | "attention";
+type TeacherSort = "name" | "attention";
+
+const SCORE_TEXT: Record<ScoreTone, string> = {
+  success: "text-[#1B5E3A]",
+  warning: "text-[#D97706]",
+  accent: "text-[#A62626]",
+};
+
+const SCORE_BG: Record<ScoreTone, string> = {
+  success: "bg-[#1B5E3A]",
+  warning: "bg-[#D97706]",
+  accent: "bg-[#A62626]",
+};
+
+function scoreTone(percentage: number): ScoreTone {
+  if (percentage >= 75) return "success";
+  if (percentage >= 60) return "warning";
+  return "accent";
+}
+
+function ScoreMeter({
+  percentage,
+  align = "start",
+}: {
+  percentage: number;
+  align?: "start" | "end";
+}) {
+  const tone = scoreTone(percentage);
 
   return (
-    <div className="flex items-center gap-2">
-      <div className="h-2 w-20 overflow-hidden rounded-[2px] bg-[#E2DFD5]">
+    <div
+      className={cn(
+        "flex items-center gap-2",
+        align === "end" && "justify-end",
+      )}
+    >
+      <div
+        className="h-1.5 w-14 overflow-hidden rounded-[1px] bg-surface-muted"
+        aria-hidden="true"
+      >
         <div
-          className={cn(
-            "h-full rounded-[2px]",
-            isGood
-              ? "bg-[#1B5E3A]"
-              : isMedium
-                ? "bg-[#D97706]"
-                : "bg-[#A62626]",
-          )}
+          className={cn("h-full rounded-[1px]", SCORE_BG[tone])}
           style={{ width: `${Math.min(100, Math.max(0, percentage))}%` }}
         />
       </div>
       <span
         className={cn(
           "font-mono text-xs font-semibold tabular",
-          isGood
-            ? "text-[#1B5E3A]"
-            : isMedium
-              ? "text-[#D97706]"
-              : "text-[#A62626]",
+          SCORE_TEXT[tone],
         )}
       >
         {percentage}%
@@ -55,43 +80,46 @@ function ScoreBar({ percentage }: { percentage: number }) {
   );
 }
 
-// Grafik SVG Sparkline / Trend Nilai Murid
-function ScoreTrendChart({ attempts }: { attempts: StudentAttemptSummary[] }) {
+function ScoreSparkline({ attempts }: { attempts: StudentAttemptSummary[] }) {
   if (attempts.length === 0) {
-    return (
-      <span className="font-mono text-xs text-[#71717A]">Belum ada data</span>
-    );
+    return <span className="text-xs text-text-muted">Belum ada data</span>;
   }
 
-  // Attempts diurutkan dari yang paling lama ke yang terbaru untuk grafik
   const chronological = [...attempts].reverse();
-  const width = 160;
-  const height = 36;
-  const paddingX = 8;
-  const paddingY = 6;
+  const width = 132;
+  const height = 34;
+  const paddingX = 6;
+  const paddingY = 5;
 
-  const points = chronological.map((att, i) => {
+  const points = chronological.map((attempt, index) => {
     const x =
       chronological.length === 1
         ? width / 2
-        : paddingX + (i / (chronological.length - 1)) * (width - 2 * paddingX);
-    // Y terbalik (0 di atas, 100 di bawah)
-    const y = height - paddingY - (att.percentage / 100) * (height - 2 * paddingY);
-    return { x, y, pct: att.percentage, title: att.testTitle };
+        : paddingX +
+          (index / (chronological.length - 1)) * (width - 2 * paddingX);
+    const y =
+      height -
+      paddingY -
+      (attempt.percentage / 100) * (height - 2 * paddingY);
+    return { x, y, percentage: attempt.percentage };
   });
 
-  const pathD = points.reduce((acc, pt, i) => {
-    return i === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`;
+  const pathD = points.reduce((acc, point, index) => {
+    return index === 0
+      ? `M ${point.x} ${point.y}`
+      : `${acc} L ${point.x} ${point.y}`;
   }, "");
 
   return (
-    <div className="flex items-center gap-2" title={`Riwayat ${attempts.length} tes terakhir`}>
+    <div className="flex items-center gap-2">
       <svg
         width={width}
         height={height}
-        className="rounded-[2px] border border-[#DCD9D0] bg-[#F8F7F3]"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`Tren ${attempts.length} tes terakhir`}
+        className="shrink-0 rounded-[2px] border border-border bg-surface"
       >
-        {/* Garis batas kelulusan 60% */}
         <line
           x1={paddingX}
           y1={height - paddingY - 0.6 * (height - 2 * paddingY)}
@@ -102,215 +130,299 @@ function ScoreTrendChart({ attempts }: { attempts: StudentAttemptSummary[] }) {
           strokeWidth={1}
         />
 
-        {/* Garis trend */}
-        {points.length > 1 && (
+        {points.length > 1 ? (
           <path
             d={pathD}
             fill="none"
             stroke="#18181B"
-            strokeWidth={1.75}
+            strokeWidth={1.5}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-        )}
+        ) : null}
 
-        {/* Titik data */}
-        {points.map((pt, idx) => (
+        {points.map((point, index) => (
           <circle
-            key={idx}
-            cx={pt.x}
-            cy={pt.y}
-            r={idx === points.length - 1 ? 3 : 2}
-            className={cn(
-              pt.pct >= 60 ? "fill-[#1B5E3A]" : "fill-[#A62626]",
-            )}
+            key={`${point.x}-${index}`}
+            cx={point.x}
+            cy={point.y}
+            r={index === points.length - 1 ? 2.75 : 2}
+            fill={point.percentage >= 60 ? "#1B5E3A" : "#A62626"}
             stroke="#FFFFFF"
             strokeWidth={0.75}
           />
         ))}
       </svg>
-      <span className="font-mono text-[11px] text-[#71717A]">
-        ({attempts.length} tes)
+      <span className="whitespace-nowrap font-mono text-[10px] text-text-muted">
+        {attempts.length} tes
       </span>
     </div>
   );
 }
 
-// Baris Detail Murid
-function StudentRowView({ student }: { student: StudentMonitorData }) {
-  const [showAttempts, setShowAttempts] = React.useState(false);
+function SectionScore({
+  icon,
+  percentage,
+}: {
+  icon: React.ReactNode;
+  percentage: number | null;
+}) {
+  if (percentage === null) {
+    return <span className="font-mono text-xs text-text-muted">-</span>;
+  }
 
   return (
-    <div className="flex flex-col border-b border-[#DCD9D0] last:border-b-0">
-      <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between hover:bg-[#F8F7F3] transition-colors">
-        {/* Identitas Murid */}
-        <div className="flex items-center gap-3 min-w-[200px]">
+    <span className="inline-flex items-center justify-end gap-1.5">
+      <span className="text-text-muted" aria-hidden="true">
+        {icon}
+      </span>
+      <span
+        className={cn(
+          "font-mono text-[11px] font-semibold tabular",
+          percentage >= 60 ? "text-text" : "text-[#A62626]",
+        )}
+      >
+        {percentage}%
+      </span>
+    </span>
+  );
+}
+
+function StudentRowView({ student }: { student: StudentMonitorData }) {
+  const [expanded, setExpanded] = React.useState(false);
+
+  return (
+    <div className="border-b border-border last:border-b-0">
+      <div className="grid grid-cols-1 gap-3 px-4 py-3 transition-colors hover:bg-surface sm:grid-cols-2 md:grid-cols-[minmax(0,1.6fr)_176px_120px_120px_auto] md:items-center md:gap-4 md:px-6">
+        <div className="flex min-w-0 items-center gap-3 sm:col-span-2 md:col-span-1">
           <UserAvatar
             name={student.fullName}
             avatarPath={student.avatarPath}
             size="sm"
           />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-[#18181B]">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="truncate text-sm font-medium text-text">
                 {student.fullName}
               </span>
-              {!student.isActive && (
-                <Badge tone="muted">Nonaktif</Badge>
-              )}
+              {!student.isActive ? <Badge tone="muted">Nonaktif</Badge> : null}
             </div>
-            <span className="font-mono text-xs text-[#71717A]">
-              @{student.username}
-            </span>
+            <p className="truncate font-mono text-[11px] text-text-muted">
+              @{student.username} · {student.completedAttemptsCount} tes selesai
+            </p>
           </div>
         </div>
 
-        {/* Grafik Tren */}
         <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#71717A]">
-            Tren Nilai
+          <span className="text-[11px] text-text-muted md:hidden">
+            Tren nilai
           </span>
-          <ScoreTrendChart attempts={student.attempts} />
+          <ScoreSparkline attempts={student.attempts} />
         </div>
 
-        {/* Rata-rata & Terkini */}
-        <div className="flex items-center gap-6">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#71717A]">
-              Rata-rata
-            </span>
-            {student.averageScore !== null ? (
-              <ScoreBar percentage={student.averageScore} />
-            ) : (
-              <span className="font-mono text-xs text-[#71717A]">-</span>
-            )}
-          </div>
+        <div className="flex items-center justify-between gap-2 md:flex-col md:items-start md:gap-1">
+          <span className="text-[11px] text-text-muted md:hidden">
+            Rata-rata
+          </span>
+          {student.averageScore !== null ? (
+            <ScoreMeter percentage={student.averageScore} />
+          ) : (
+            <span className="font-mono text-xs text-text-muted">-</span>
+          )}
+        </div>
 
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#71717A]">
-              Terakhir
-            </span>
-            {student.latestScore !== null ? (
-              <ScoreBar percentage={student.latestScore} />
-            ) : (
-              <span className="font-mono text-xs text-[#71717A]">-</span>
-            )}
-          </div>
+        <div className="flex items-center justify-between gap-2 md:flex-col md:items-start md:gap-1">
+          <span className="text-[11px] text-text-muted md:hidden">
+            Nilai terakhir
+          </span>
+          {student.latestScore !== null ? (
+            <ScoreMeter percentage={student.latestScore} />
+          ) : (
+            <span className="font-mono text-xs text-text-muted">-</span>
+          )}
+        </div>
 
-          {/* Tombol Expand Riwayat */}
-          {student.attempts.length > 0 && (
+        <div className="flex items-center justify-start sm:col-span-2 md:col-span-1 md:justify-end">
+          {student.attempts.length > 0 ? (
             <button
               type="button"
-              onClick={() => setShowAttempts((v) => !v)}
-              className="flex items-center gap-1 rounded-[2px] border border-[#DCD9D0] bg-[#FFFFFF] px-2.5 py-1 text-xs font-medium text-[#18181B] hover:bg-[#F4F3EF] transition-colors"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+              className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-border bg-[#FFFFFF] px-2.5 text-xs font-medium text-text transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
-              <span>{showAttempts ? "Tutup" : "Riwayat"}</span>
-              {showAttempts ? (
-                <ChevronDown size={13} strokeWidth={1.5} />
+              <span>{expanded ? "Tutup" : "Riwayat"}</span>
+              {expanded ? (
+                <ChevronDown size={13} strokeWidth={1.5} aria-hidden="true" />
               ) : (
-                <ChevronRight size={13} strokeWidth={1.5} />
+                <ChevronRight size={13} strokeWidth={1.5} aria-hidden="true" />
               )}
             </button>
+          ) : (
+            <span className="text-xs text-text-muted">Belum ada tes</span>
           )}
         </div>
       </div>
 
-      {/* Sub-tabel Riwayat Attempt Murid */}
-      {showAttempts && student.attempts.length > 0 && (
-        <div className="bg-[#ECEAE3]/40 px-6 py-3 border-t border-[#DCD9D0]">
-          <p className="mb-2 text-xs font-semibold text-[#52525B]">
-            Riwayat Evaluasi ({student.attempts.length} pengerjaan)
-          </p>
-          <div className="flex flex-col gap-1.5">
-            {student.attempts.map((att) => {
-              const listenPct =
-                att.listeningTotal && att.listeningTotal > 0
-                  ? Math.round(((att.listeningCorrect ?? 0) / att.listeningTotal) * 100)
-                  : null;
-              const readPct =
-                att.readingTotal && att.readingTotal > 0
-                  ? Math.round(((att.readingCorrect ?? 0) / att.readingTotal) * 100)
-                  : null;
+      {expanded && student.attempts.length > 0 ? (
+        <div className="border-t border-border bg-surface px-4 py-4 lg:px-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-text">
+              Riwayat pengerjaan
+            </p>
+            <span className="text-[11px] text-text-muted">
+              {student.attempts.length} tes dinilai
+            </span>
+          </div>
 
-              return (
-                <div
-                  key={att.id}
-                  className="flex flex-col gap-2 rounded-[2px] border border-[#DCD9D0] bg-[#FFFFFF] p-3 text-xs"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[#18181B]">
-                        {att.testTitle}
-                      </span>
-                      <Badge tone="neutral">HSK {att.testLevel}</Badge>
-                      <span className="font-mono text-[11px] text-[#71717A]">
-                        {att.submittedAt ? formatDateTime(att.submittedAt) : "-"}
-                      </span>
-                    </div>
+          <div className="overflow-x-auto rounded-[2px] border border-border bg-[#FFFFFF]">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-border bg-surface-muted text-[11px] font-medium text-text-muted">
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    Tes
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">
+                    Tanggal
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Listening
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Reading
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Skor
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 text-right font-medium">
+                    Aksi
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {student.attempts.map((attempt) => {
+                  const listeningPct =
+                    attempt.listeningTotal && attempt.listeningTotal > 0
+                      ? Math.round(
+                          ((attempt.listeningCorrect ?? 0) /
+                            attempt.listeningTotal) *
+                            100,
+                        )
+                      : null;
+                  const readingPct =
+                    attempt.readingTotal && attempt.readingTotal > 0
+                      ? Math.round(
+                          ((attempt.readingCorrect ?? 0) /
+                            attempt.readingTotal) *
+                            100,
+                        )
+                      : null;
 
-                    <div className="flex items-center gap-4">
-                      {/* Breakdown Listening & Reading */}
-                      {listenPct !== null && (
-                        <span className="flex items-center gap-1 font-mono text-[11px] text-[#1B5E3A]">
-                          🎧 Listen: {listenPct}%
-                        </span>
-                      )}
-                      {readPct !== null && (
-                        <span className="flex items-center gap-1 font-mono text-[11px] text-[#2563EB]">
-                          📖 Read: {readPct}%
-                        </span>
-                      )}
-                      <span className="font-mono tabular text-[#71717A]">
-                        {att.correctCount}/{att.totalCount} poin
-                      </span>
-                      <ScoreBar percentage={att.percentage} />
-                      <Link
-                        href={`/admin/results/${att.id}`}
-                        className="text-primary underline-offset-2 hover:underline font-medium"
-                      >
-                        Detail & Catatan →
-                      </Link>
-                    </div>
-                  </div>
-
-                  {/* Tampilkan Catatan Guru bila sudah ada */}
-                  {att.teacherNotes && (
-                    <div className="rounded-[2px] border-l-2 border-[#18181B] bg-[#F8F7F3] px-2.5 py-1.5 text-[11px] text-[#52525B]">
-                      <span className="font-semibold text-[#18181B]">Catatan Guru: </span>
-                      {att.teacherNotes}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                  return (
+                    <React.Fragment key={attempt.id}>
+                      <tr className="align-middle transition-colors hover:bg-surface">
+                        <td className="px-3 py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-text">
+                              {attempt.testTitle}
+                            </span>
+                            <Badge tone="neutral">
+                              HSK {attempt.testLevel}
+                            </Badge>
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px] text-text-muted">
+                          {attempt.submittedAt
+                            ? formatDateTime(attempt.submittedAt)
+                            : "-"}
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <SectionScore
+                            icon={
+                              <Headphones
+                                size={12}
+                                strokeWidth={1.5}
+                                aria-hidden="true"
+                              />
+                            }
+                            percentage={listeningPct}
+                          />
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <SectionScore
+                            icon={
+                              <BookOpen
+                                size={12}
+                                strokeWidth={1.5}
+                                aria-hidden="true"
+                              />
+                            }
+                            percentage={readingPct}
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <ScoreMeter
+                            percentage={attempt.percentage}
+                            align="end"
+                          />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right">
+                          <Link
+                            href={`/admin/results/${attempt.id}`}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-text underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                          >
+                            Detail
+                            <ArrowUpRight
+                              size={12}
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </td>
+                      </tr>
+                      {attempt.teacherNotes ? (
+                        <tr className="bg-surface">
+                          <td colSpan={6} className="px-3 pb-3 pt-0">
+                            <div className="rounded-[2px] border border-border bg-[#FFFFFF] px-3 py-2 text-[11px] leading-5 text-text-muted">
+                              <span className="font-semibold text-text">
+                                Catatan guru:{" "}
+                              </span>
+                              {attempt.teacherNotes}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
 
-// Kartu Guru beserta daftar muridnya
 function TeacherCard({ teacher }: { teacher: TeacherMonitorData }) {
-  const [isOpen, setIsOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(true);
 
   return (
-    <div className="rounded-[3px] border border-[#DCD9D0] bg-[#FFFFFF] overflow-hidden">
-      {/* Header Guru */}
+    <div className="overflow-hidden rounded-[3px] border border-border bg-[#FFFFFF]">
       <button
         type="button"
-        onClick={() => setIsOpen((v) => !v)}
-        className="flex w-full items-center justify-between bg-[#F8F7F3] px-4 py-3 text-left transition-colors hover:bg-[#ECEAE3]/60 border-b border-[#DCD9D0]"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        className="flex w-full flex-col gap-3 border-b border-border bg-surface px-4 py-4 text-left transition-colors hover:bg-surface-muted sm:flex-row sm:items-center sm:justify-between lg:px-6"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <UserAvatar
             name={teacher.fullName}
             avatarPath={teacher.avatarPath}
             size="md"
           />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-semibold text-[#18181B]">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="truncate text-base font-semibold text-text">
                 {teacher.fullName}
               </span>
               {teacher.isActive ? (
@@ -319,61 +431,86 @@ function TeacherCard({ teacher }: { teacher: TeacherMonitorData }) {
                 <Badge tone="muted">Nonaktif</Badge>
               )}
             </div>
-            <span className="font-mono text-xs text-[#71717A]">
-              @{teacher.username} · {teacher.studentCount} murid
-            </span>
+            <p className="truncate font-mono text-[11px] text-text-muted">
+              @{teacher.username}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-6">
-          <div className="hidden sm:flex flex-col text-right">
-            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#71717A]">
-              Rata-rata Kelas
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:justify-end">
+          <div className="flex items-baseline gap-1.5 sm:flex-col sm:items-end sm:gap-0">
+            <span className="text-[11px] text-text-muted">Murid</span>
+            <span className="font-mono text-sm font-semibold tabular text-text">
+              {teacher.studentCount}
             </span>
-            <span className="font-mono text-sm font-bold text-[#18181B]">
+          </div>
+
+          <div className="flex items-baseline gap-1.5 sm:flex-col sm:items-end sm:gap-0">
+            <span className="text-[11px] text-text-muted">Rata-rata</span>
+            <span className="font-mono text-sm font-semibold tabular text-text">
               {teacher.overallAverage !== null
                 ? `${teacher.overallAverage}%`
                 : "-"}
             </span>
           </div>
 
-          {teacher.weakStudentCount > 0 && (
-            <div className="hidden sm:flex flex-col text-right">
-              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#A62626]">
-                Perlu Bantuan
-              </span>
-              <span className="font-mono text-sm font-bold text-[#A62626]">
-                {teacher.weakStudentCount} murid
-              </span>
-            </div>
-          )}
-
-          <div className="text-[#52525B]">
-            {isOpen ? (
-              <ChevronDown size={18} strokeWidth={1.5} />
-            ) : (
-              <ChevronRight size={18} strokeWidth={1.5} />
-            )}
+          <div className="flex items-baseline gap-1.5 sm:flex-col sm:items-end sm:gap-0">
+            <span className="text-[11px] text-text-muted">Perlu perhatian</span>
+            <span
+              className={cn(
+                "font-mono text-sm font-semibold tabular",
+                teacher.weakStudentCount > 0
+                  ? "text-[#A62626]"
+                  : "text-text",
+              )}
+            >
+              {teacher.weakStudentCount}
+            </span>
           </div>
+
+          <span className="inline-flex text-text-muted">
+            {open ? (
+              <ChevronDown size={18} strokeWidth={1.5} aria-hidden="true" />
+            ) : (
+              <ChevronRight size={18} strokeWidth={1.5} aria-hidden="true" />
+            )}
+          </span>
         </div>
       </button>
 
-      {/* Daftar Murid dalam Guru ini */}
-      {isOpen && (
-        <div>
-          {teacher.students.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#71717A]">
-              Belum ada murid yang ditugaskan kepada guru ini.
+      {open ? (
+        teacher.students.length === 0 ? (
+          <div className="px-6 py-8 text-center">
+            <p className="text-sm font-medium text-text">
+              Belum ada murid yang ditugaskan
+            </p>
+            <p className="mt-1 text-xs text-text-muted">
+              Tugaskan murid ke guru ini melalui halaman Murid.
+            </p>
+            <Link
+              href="/admin/students"
+              className="mt-3 inline-flex h-8 items-center rounded-[2px] border border-border bg-[#FFFFFF] px-3 text-xs font-medium text-text transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Kelola murid
+            </Link>
+          </div>
+        ) : (
+          <div>
+            <div className="hidden grid-cols-[minmax(0,1.6fr)_150px_120px_120px_auto] gap-4 border-b border-border bg-[#FFFFFF] px-6 py-2 text-[11px] font-medium text-text-muted md:grid">
+              <span>Murid</span>
+              <span>Tren nilai</span>
+              <span>Rata-rata</span>
+              <span>Nilai terakhir</span>
+              <span className="text-right">Riwayat</span>
             </div>
-          ) : (
-            <div className="divide-y divide-[#DCD9D0]">
+            <div>
               {teacher.students.map((student) => (
                 <StudentRowView key={student.id} student={student} />
               ))}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )
+      ) : null}
     </div>
   );
 }
@@ -384,67 +521,150 @@ export function TeacherStudentMonitor({
   data: TeacherMonitorData[];
 }) {
   const [search, setSearch] = React.useState("");
+  const [filter, setFilter] = React.useState<TeacherFilter>("all");
+  const [sort, setSort] = React.useState<TeacherSort>("name");
 
   const filteredData = React.useMemo(() => {
-    if (!search.trim()) return data;
-    const q = search.toLowerCase();
-    return data
+    const query = search.trim().toLowerCase();
+
+    const result = data
       .map((teacher) => {
-        const teacherMatch =
-          teacher.fullName.toLowerCase().includes(q) ||
-          teacher.username.toLowerCase().includes(q);
+        const teacherMatches =
+          query.length === 0 ||
+          teacher.fullName.toLowerCase().includes(query) ||
+          teacher.username.toLowerCase().includes(query);
 
-        const matchedStudents = teacher.students.filter(
-          (s) =>
-            s.fullName.toLowerCase().includes(q) ||
-            s.username.toLowerCase().includes(q),
-        );
+        let students = teacher.students;
 
-        if (teacherMatch) return teacher;
-        if (matchedStudents.length > 0) {
-          return {
-            ...teacher,
-            students: matchedStudents,
-          };
+        if (filter === "attention") {
+          students = students.filter(
+            (student) =>
+              student.averageScore !== null && student.averageScore < 60,
+          );
         }
-        return null;
+
+        if (query.length > 0 && !teacherMatches) {
+          students = students.filter(
+            (student) =>
+              student.fullName.toLowerCase().includes(query) ||
+              student.username.toLowerCase().includes(query),
+          );
+        }
+
+        if (!teacherMatches && students.length === 0) return null;
+        if (filter === "attention" && students.length === 0) return null;
+
+        const scoredStudents = students.filter(
+          (student) => student.averageScore !== null,
+        );
+        const overallAverage =
+          scoredStudents.length > 0
+            ? Math.round(
+                scoredStudents.reduce(
+                  (sum, student) => sum + (student.averageScore ?? 0),
+                  0,
+                ) / scoredStudents.length,
+              )
+            : null;
+        const weakStudentCount = students.filter(
+          (student) =>
+            student.averageScore !== null && student.averageScore < 60,
+        ).length;
+
+        return {
+          ...teacher,
+          students,
+          studentCount: students.length,
+          overallAverage,
+          weakStudentCount,
+        };
       })
-      .filter((t): t is TeacherMonitorData => t !== null);
-  }, [data, search]);
+      .filter((teacher): teacher is TeacherMonitorData => teacher !== null);
+
+    result.sort((a, b) => {
+      if (sort === "attention" && b.weakStudentCount !== a.weakStudentCount) {
+        return b.weakStudentCount - a.weakStudentCount;
+      }
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+    return result;
+  }, [data, search, filter, sort]);
+
+  const totalStudents = filteredData.reduce(
+    (sum, teacher) => sum + teacher.students.length,
+    0,
+  );
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Kontrol Pencarian */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari guru atau nama murid..."
-            className="pl-9 text-xs"
-          />
+      <div className="flex flex-col gap-3 rounded-[3px] border border-border bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:max-w-xs">
           <Search
             size={14}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#71717A]"
+            strokeWidth={1.5}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+            aria-hidden="true"
+          />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari guru atau murid"
+            aria-label="Cari guru atau murid"
+            className="h-9 pl-9 text-xs"
           />
         </div>
-        <span className="text-xs text-[#71717A]">
-          Menampilkan {filteredData.length} guru
-        </span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-40">
+            <Select
+              value={filter}
+              onChange={(event) =>
+                setFilter(event.target.value as TeacherFilter)
+              }
+              aria-label="Filter guru"
+              className="h-9 text-xs"
+            >
+              <option value="all">Semua guru</option>
+              <option value="attention">Perlu perhatian</option>
+            </Select>
+          </div>
+
+          <div className="w-40">
+            <Select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as TeacherSort)}
+              aria-label="Urutkan guru"
+              className="h-9 text-xs"
+            >
+              <option value="name">Urut nama</option>
+              <option value="attention">Urut perhatian</option>
+            </Select>
+          </div>
+        </div>
       </div>
 
-      {/* Hierarki Guru -> Murid */}
-      <div className="flex flex-col gap-4">
-        {filteredData.length === 0 ? (
-          <div className="rounded-[3px] border border-[#DCD9D0] bg-[#FFFFFF] p-8 text-center text-sm text-[#71717A]">
-            Tidak ditemukan guru atau murid dengan kata kunci &quot;{search}&quot;.
-          </div>
-        ) : (
-          filteredData.map((teacher) => (
+      <p className="text-xs text-text-muted">
+        Menampilkan {filteredData.length} guru dan {totalStudents} murid
+        {filter === "attention"
+          ? " dengan rata-rata di bawah 60%."
+          : "."}
+      </p>
+
+      {filteredData.length === 0 ? (
+        <div className="flex flex-col items-center gap-1 rounded-[3px] border border-border bg-surface px-6 py-10 text-center">
+          <p className="text-sm font-medium text-text">Data tidak ditemukan</p>
+          <p className="text-xs text-text-muted">
+            Ubah kata kunci atau filter untuk melihat data lain.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {filteredData.map((teacher) => (
             <TeacherCard key={teacher.id} teacher={teacher} />
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

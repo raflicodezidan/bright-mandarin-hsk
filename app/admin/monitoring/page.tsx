@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LinkButton } from "@/components/ui/link-button";
 import { TeacherStudentMonitor } from "@/components/admin/reports/teacher-student-monitor";
 import { OwnerAnalyticsChart } from "@/components/admin/reports/owner-analytics-chart";
 
@@ -55,7 +56,6 @@ export default async function OwnerMonitoringPage() {
   await requireOwner();
   const supabase = await createClient();
 
-  // 1. Ambil semua profil guru
   const teachersResult = await supabase
     .from("profiles")
     .select("id, full_name, username, avatar_path, is_active")
@@ -65,16 +65,14 @@ export default async function OwnerMonitoringPage() {
 
   const teachers = teachersResult.data ?? [];
 
-  // 2. Ambil penugasan guru-murid aktif
   const assignmentsResult = await supabase
     .from("teacher_students")
     .select("teacher_id, student_id, assigned_at")
     .is("ended_at", null);
 
   const assignments = assignmentsResult.data ?? [];
-  const studentIds = Array.from(new Set(assignments.map((a) => a.student_id)));
+  const studentIds = Array.from(new Set(assignments.map((item) => item.student_id)));
 
-  // 3. Ambil data murid & attempt murid
   const [studentsResult, attemptsResult] = await Promise.all([
     studentIds.length > 0
       ? supabase
@@ -95,49 +93,52 @@ export default async function OwnerMonitoringPage() {
   ]);
 
   const studentProfileMap = new Map(
-    (studentsResult.data ?? []).map((s) => [s.id, s]),
+    (studentsResult.data ?? []).map((student) => [student.id, student]),
   );
 
-  // Group attempts per student
   const studentAttemptsMap = new Map<string, StudentAttemptSummary[]>();
-  for (const att of attemptsResult.data ?? []) {
-    if (!att.total_count || att.total_count === 0) continue;
-    const testData = att.tests as { title: string; level: number } | null;
-    const list = studentAttemptsMap.get(att.student_id) ?? [];
-    const pct = Math.round(((att.correct_count ?? 0) / att.total_count) * 100);
+  for (const attempt of attemptsResult.data ?? []) {
+    if (!attempt.total_count || attempt.total_count === 0) continue;
+    const testData = attempt.tests as { title: string; level: number } | null;
+    const list = studentAttemptsMap.get(attempt.student_id) ?? [];
+    const percentage = Math.round(
+      ((attempt.correct_count ?? 0) / attempt.total_count) * 100,
+    );
+
     list.push({
-      id: att.id,
+      id: attempt.id,
       testTitle: testData?.title ?? "Tes",
       testLevel: testData?.level ?? 1,
-      percentage: pct,
-      correctCount: att.correct_count ?? 0,
-      totalCount: att.total_count,
-      listeningCorrect: att.listening_correct,
-      listeningTotal: att.listening_total,
-      readingCorrect: att.reading_correct,
-      readingTotal: att.reading_total,
-      teacherNotes: att.teacher_notes ?? null,
-      submittedAt: att.submitted_at,
-      status: att.status as "submitted" | "expired",
+      percentage,
+      correctCount: attempt.correct_count ?? 0,
+      totalCount: attempt.total_count,
+      listeningCorrect: attempt.listening_correct,
+      listeningTotal: attempt.listening_total,
+      readingCorrect: attempt.reading_correct,
+      readingTotal: attempt.reading_total,
+      teacherNotes: attempt.teacher_notes ?? null,
+      submittedAt: attempt.submitted_at,
+      status: attempt.status as "submitted" | "expired",
     });
-    studentAttemptsMap.set(att.student_id, list);
+
+    studentAttemptsMap.set(attempt.student_id, list);
   }
 
-  // 4. Bangun hierarki Guru -> Murid
   const teacherMonitorList: TeacherMonitorData[] = teachers.map((teacher) => {
     const teacherAssignments = assignments.filter(
-      (a) => a.teacher_id === teacher.id,
+      (assignment) => assignment.teacher_id === teacher.id,
     );
 
     const students: StudentMonitorData[] = teacherAssignments
-      .map((asg) => {
-        const profile = studentProfileMap.get(asg.student_id);
+      .map((assignment) => {
+        const profile = studentProfileMap.get(assignment.student_id);
         if (!profile) return null;
-        const attempts = studentAttemptsMap.get(asg.student_id) ?? [];
+
+        const attempts = studentAttemptsMap.get(assignment.student_id) ?? [];
         const averageScore =
           attempts.length > 0
             ? Math.round(
-                attempts.reduce((sum, a) => sum + a.percentage, 0) /
+                attempts.reduce((sum, attempt) => sum + attempt.percentage, 0) /
                   attempts.length,
               )
             : null;
@@ -150,29 +151,32 @@ export default async function OwnerMonitoringPage() {
           username: profile.username,
           avatarPath: profile.avatar_path,
           isActive: profile.is_active,
-          assignedAt: asg.assigned_at,
+          assignedAt: assignment.assigned_at,
           completedAttemptsCount: attempts.length,
           averageScore,
           latestScore,
           attempts,
         };
       })
-      .filter((s): s is StudentMonitorData => s !== null)
+      .filter((student): student is StudentMonitorData => student !== null)
       .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
-    const scoredStudents = students.filter((s) => s.averageScore !== null);
+    const scoredStudents = students.filter(
+      (student) => student.averageScore !== null,
+    );
     const overallAverage =
       scoredStudents.length > 0
         ? Math.round(
             scoredStudents.reduce(
-              (sum, s) => sum + (s.averageScore ?? 0),
+              (sum, student) => sum + (student.averageScore ?? 0),
               0,
             ) / scoredStudents.length,
           )
         : null;
 
     const weakStudentCount = students.filter(
-      (s) => s.averageScore !== null && s.averageScore < 60,
+      (student) =>
+        student.averageScore !== null && student.averageScore < 60,
     ).length;
 
     return {
@@ -188,17 +192,20 @@ export default async function OwnerMonitoringPage() {
     };
   });
 
-  // Statistik agregat untuk Owner
   const totalStudents = studentIds.length;
-  const allScored = teacherMonitorList.flatMap((t) =>
-    t.students.map((s) => s.averageScore).filter((v): v is number => v !== null),
+  const allScored = teacherMonitorList.flatMap((teacher) =>
+    teacher.students
+      .map((student) => student.averageScore)
+      .filter((value): value is number => value !== null),
   );
   const globalAverage =
     allScored.length > 0
-      ? Math.round(allScored.reduce((a, b) => a + b, 0) / allScored.length)
+      ? Math.round(
+          allScored.reduce((sum, value) => sum + value, 0) / allScored.length,
+        )
       : null;
   const totalWeakStudents = teacherMonitorList.reduce(
-    (sum, t) => sum + t.weakStudentCount,
+    (sum, teacher) => sum + teacher.weakStudentCount,
     0,
   );
 
@@ -206,45 +213,88 @@ export default async function OwnerMonitoringPage() {
     <>
       <PageHeader
         title="Pantau Nilai Murid"
+        description="Ringkasan performa belajar murid berdasarkan guru pengampu."
       />
 
-      <div className="flex flex-col gap-6">
-        {/* Ringkasan Eksekutif */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="flex flex-col gap-8">
+        <section
+          aria-label="Ringkasan nilai"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
           <StatCard
             label="Guru terdaftar"
             value={teachers.length}
+            hint="Guru aktif dan nonaktif"
             tone="primary"
           />
           <StatCard
             label="Murid terpantau"
             value={totalStudents}
+            hint="Dari penugasan guru yang aktif"
             tone="success"
           />
           <StatCard
             label="Rata-rata keseluruhan"
             value={globalAverage !== null ? `${globalAverage}%` : "-"}
-            tone="neutral"
+            hint="Gabungan seluruh tes yang dinilai"
           />
           <StatCard
             label="Murid perlu perhatian"
             value={totalWeakStudents}
+            hint="Rata-rata nilai di bawah 60%"
             tone={totalWeakStudents > 0 ? "accent" : "neutral"}
           />
-        </div>
+        </section>
 
         {teacherMonitorList.length === 0 ? (
           <EmptyState
             title="Belum ada data guru"
             description="Tambahkan guru dan tugaskan murid untuk mulai memantau laporan nilai."
+            action={
+              <LinkButton href="/admin/teachers" size="sm">
+                Kelola guru
+              </LinkButton>
+            }
           />
         ) : (
           <>
-            {/* Grafik Utama: Perbandingan Guru & Tren Waktu */}
-            <OwnerAnalyticsChart teachers={teacherMonitorList} />
+            <section
+              aria-labelledby="analisis-performa"
+              className="flex flex-col gap-4"
+            >
+              <div className="flex flex-col gap-1">
+                <h2
+                  id="analisis-performa"
+                  className="text-lg font-semibold text-text"
+                >
+                  Analisis performa
+                </h2>
+                <p className="text-xs text-text-muted">
+                  Bandingkan capaian antar guru atau lihat pergerakan nilai dari
+                  waktu ke waktu.
+                </p>
+              </div>
+              <OwnerAnalyticsChart teachers={teacherMonitorList} />
+            </section>
 
-            {/* Hierarki Guru -> Murid */}
-            <TeacherStudentMonitor data={teacherMonitorList} />
+            <section
+              aria-labelledby="performa-guru"
+              className="flex flex-col gap-4"
+            >
+              <div className="flex flex-col gap-1">
+                <h2
+                  id="performa-guru"
+                  className="text-lg font-semibold text-text"
+                >
+                  Performa per guru
+                </h2>
+                <p className="text-xs text-text-muted">
+                  Buka kartu guru untuk melihat nilai murid dan riwayat
+                  pengerjaan.
+                </p>
+              </div>
+              <TeacherStudentMonitor data={teacherMonitorList} />
+            </section>
           </>
         )}
       </div>

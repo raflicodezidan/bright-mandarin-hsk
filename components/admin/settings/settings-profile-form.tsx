@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AvatarUploadButton } from "@/components/ui/user-avatar";
+import { AvatarUploadButton, UserAvatar } from "@/components/ui/user-avatar";
 import { Badge } from "@/components/ui/badge";
 
 export function SettingsProfileForm({
@@ -12,62 +12,71 @@ export function SettingsProfileForm({
     fullName: string;
     username: string;
     avatarPath: string | null;
-    role: "owner" | "admin" | "teacher" | "student";
+    role: "owner" | "admin" | "teacher";
+    isActive: boolean;
+    joinedAt: string;
   };
 }) {
+  const [avatarPath, setAvatarPath] = React.useState<string | null>(
+    profile.avatarPath,
+  );
+
   const roleLabel =
     profile.role === "owner"
       ? "Owner"
       : profile.role === "admin"
         ? "Admin"
-        : "Guru Pengajar";
+        : "Guru";
 
   return (
-    <div className="flex flex-col gap-6 rounded-[3px] border border-[#DCD9D0] bg-[#FFFFFF] p-6">
-      <div>
-        <h2 className="text-base font-semibold text-[#18181B]">
-          Foto Profil Anda
-        </h2>
-        <p className="mt-1 text-xs text-[#71717A]">
-          Foto profil ini akan ditampilkan pada sistem, laporan pengerjaan murid, dan dashboard.
-          Gambar otomatis dikompresi ke WebP 256px agar hemat ruang penyimpanan.
-        </p>
+    <div className="overflow-hidden rounded-[3px] border border-border bg-[#FFFFFF]">
+      <div className="flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
+        <UserAvatar
+          name={profile.fullName}
+          avatarPath={avatarPath}
+          size="2xl"
+        />
+        <div className="min-w-0">
+          <h2 className="truncate text-lg font-semibold text-text">
+            {profile.fullName}
+          </h2>
+          <p className="mt-1 truncate font-mono text-xs text-text-muted">
+            @{profile.username}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge tone="primary">{roleLabel}</Badge>
+            {profile.isActive ? (
+              <Badge tone="success">Aktif</Badge>
+            ) : (
+              <Badge tone="muted">Nonaktif</Badge>
+            )}
+          </div>
+        </div>
+      </div>
 
+      <div className="border-t border-border p-5">
+        <h3 className="text-sm font-semibold text-text">Foto profil</h3>
+        <p className="mt-1 text-xs leading-5 text-text-muted">
+          Foto ini tampil di sidebar, laporan nilai, dan halaman murid. Gunakan
+          foto yang jelas agar mudah dikenali.
+        </p>
         <div className="mt-4">
           <AvatarUploadButton
             name={profile.fullName}
-            currentAvatarPath={profile.avatarPath}
+            currentAvatarPath={avatarPath}
+            onUpdated={setAvatarPath}
+            showAvatar={false}
           />
         </div>
       </div>
 
-      <div className="border-t border-[#DCD9D0] pt-5">
-        <h2 className="text-base font-semibold text-[#18181B]">
-          Informasi Akun
-        </h2>
-        <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1 rounded-[2px] border border-[#DCD9D0] bg-[#F8F7F3] p-3">
-            <dt className="text-xs text-[#71717A]">Nama Lengkap</dt>
-            <dd className="text-sm font-medium text-[#18181B]">
-              {profile.fullName}
-            </dd>
-          </div>
-
-          <div className="flex flex-col gap-1 rounded-[2px] border border-[#DCD9D0] bg-[#F8F7F3] p-3">
-            <dt className="text-xs text-[#71717A]">Username</dt>
-            <dd className="font-mono text-sm font-medium text-[#18181B]">
-              @{profile.username}
-            </dd>
-          </div>
-
-          <div className="flex flex-col gap-1 rounded-[2px] border border-[#DCD9D0] bg-[#F8F7F3] p-3 sm:col-span-2">
-            <dt className="text-xs text-[#71717A]">Peran Sistem</dt>
-            <dd className="flex items-center gap-2 text-sm font-medium text-[#18181B]">
-              <span>{roleLabel}</span>
-              <Badge tone="primary">Akses Penuh</Badge>
-            </dd>
-          </div>
-        </dl>
+      <div className="border-t border-border px-5 py-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-xs text-text-muted">Bergabung sejak</span>
+          <span className="font-mono text-xs text-text">
+            {profile.joinedAt}
+          </span>
+        </div>
       </div>
     </div>
   );

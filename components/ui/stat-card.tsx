@@ -8,8 +8,8 @@ export type StatCardTone =
   | "accent";
 
 const TONE_CLASS: Record<StatCardTone, string> = {
-  neutral: "border-[#DCD9D0] bg-[#F8F7F3]",
-  primary: "border-[#C3D3E0] bg-[#E5EDF3]",
+  neutral: "border-border bg-surface",
+  primary: "border-[#C7C3B8] bg-[#E2DFD5]",
   success: "border-[#C5D8C9] bg-[#E6EFE8]",
   warning: "border-[#E0D1B7] bg-[#F3ECE0]",
   accent: "border-[#DEC4C0] bg-[#F2E6E4]",
@@ -31,17 +31,15 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-[3px] border p-4 sm:p-6",
+        "flex flex-col gap-1.5 rounded-[3px] border p-4 sm:p-5",
         TONE_CLASS[tone],
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#71717A]">
-        {label}
-      </p>
-      <p className="font-mono text-[30px] font-semibold leading-9 tabular text-[#18181B]">
+      <p className="text-xs font-medium text-text-muted">{label}</p>
+      <p className="font-mono text-stat font-semibold tabular text-text">
         {value}
       </p>
-      {hint ? <p className="text-xs text-text-muted">{hint}</p> : null}
+      {hint ? <p className="text-[11px] leading-4 text-text-muted">{hint}</p> : null}
     </div>
   );
 }
