@@ -40,6 +40,11 @@ export async function loginAction(
   });
 
   if (error) {
+    if (error.code === "over_request_rate_limit" || error.status === 429) {
+      return {
+        error: "Terlalu banyak percobaan masuk. Tunggu sebentar lalu coba lagi.",
+      };
+    }
     return { error: "Username atau password salah." };
   }
 
