@@ -54,6 +54,42 @@ function formatRemaining(ms: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** Jawaban interaktif dianggap terisi hanya jika benar-benar berisi. */
+function hasInteractiveAnswer(
+  answer: Record<string, unknown> | undefined,
+): boolean {
+  if (!answer) return false;
+
+  const matches = answer.matches;
+  if (matches && typeof matches === "object" && !Array.isArray(matches)) {
+    return Object.keys(matches).length > 0;
+  }
+  if (Array.isArray(answer.order)) return answer.order.length > 0;
+  return typeof answer.selectedLabel === "string" && answer.selectedLabel.length > 0;
+}
+
+/**
+ * Payload kosong dipakai untuk menghapus jawaban di database. Menormalkan
+ * `{ matches: {} }`, `{ order: [] }`, dan `{ selectedLabel: "" }` menjadi `{}`
+ * agar tidak tersimpan sebagai jawaban yang dianggap terisi.
+ */
+function normalizeInteractiveAnswer(
+  answer: Record<string, unknown>,
+): Record<string, unknown> {
+  const matches = answer.matches;
+  if (
+    matches &&
+    typeof matches === "object" &&
+    !Array.isArray(matches) &&
+    Object.keys(matches).length === 0
+  ) {
+    return {};
+  }
+  if (Array.isArray(answer.order) && answer.order.length === 0) return {};
+  if (answer.selectedLabel === "") return {};
+  return answer;
+}
+
 function Watermark({ name }: { name: string }) {
   return (
     <div
@@ -521,6 +557,8 @@ export function TakeClient({
     React.useState<Record<string, string>>(initialAnswers);
   const [interactiveAnswers, setInteractiveAnswers] = React.useState<Record<string, Record<string, unknown>>>(initialInteractiveAnswers);
   const answersRef = React.useRef(answers);
+  const interactiveAnswersRef = React.useRef(interactiveAnswers);
+  const failedSavesRef = React.useRef<Set<string>>(new Set());
   const [saveState, setSaveState] = React.useState<Record<string, SaveState>>({});
   // Antrean per soal: pilihan terbaru selalu disimpan setelah pilihan sebelumnya,
   // sehingga respons lama tidak bisa menimpa jawaban yang lebih baru.
@@ -538,8 +576,12 @@ export function TakeClient({
     answersRef.current = answers;
   }, [answers]);
 
+  React.useEffect(() => {
+    interactiveAnswersRef.current = interactiveAnswers;
+  }, [interactiveAnswers]);
+
   const submit = React.useCallback(
-    async () => {
+    async (force = false) => {
       if (submittedRef.current) return;
       submittedRef.current = true;
       setSubmitting(true);
@@ -547,6 +589,17 @@ export function TakeClient({
 
       // Tunggu autosave yang masih berjalan agar jawaban terakhir ikut dinilai.
       await Promise.allSettled(Object.values(saveQueueRef.current));
+
+      // Jangan kumpulkan jika masih ada jawaban yang gagal tersimpan. Pengguna
+      // dapat mencoba lagi; saat waktu habis, submit tetap dipaksa.
+      if (!force && failedSavesRef.current.size > 0) {
+        submittedRef.current = false;
+        setSubmitting(false);
+        setError(
+          "Beberapa jawaban belum tersimpan. Periksa koneksi, lalu coba lagi.",
+        );
+        return;
+      }
 
       let result: Awaited<ReturnType<typeof submitAttemptAction>>;
       try {
@@ -585,7 +638,7 @@ export function TakeClient({
         setAnnouncement("Waktu tersisa 1 menit.");
       }
       if (remaining <= 0) {
-        void submit();
+        void submit(true);
       }
     }, 1000);
 
@@ -593,7 +646,9 @@ export function TakeClient({
   }, [expiresMs, serverNowMs, submit]);
 
   const unsaved = Object.entries(saveState).some(
-    ([questionId, state]) => state !== "saved" && Boolean(answers[questionId] || interactiveAnswers[questionId]),
+    ([questionId, state]) =>
+      state !== "saved" &&
+      Boolean(answers[questionId] || hasInteractiveAnswer(interactiveAnswers[questionId])),
   );
   const unsavedRef = React.useRef(unsaved);
   React.useEffect(() => {
@@ -611,7 +666,11 @@ export function TakeClient({
   }, []);
 
   const current = questions[currentIndex];
-  const answeredCount = questions.filter((question) => question.questionType === "multiple_choice" ? Boolean(answers[question.id]) : Boolean(interactiveAnswers[question.id])).length;
+  const answeredCount = questions.filter((question) =>
+    question.questionType === "multiple_choice"
+      ? Boolean(answers[question.id])
+      : hasInteractiveAnswer(interactiveAnswers[question.id]),
+  ).length;
   const unanswered = questions.length - answeredCount;
   const remainingMs = Math.max(0, expiresMs - nowMs);
   const lowTime = remainingMs <= 5 * 60 * 1000;
@@ -632,6 +691,7 @@ export function TakeClient({
       }
 
       if (ok) {
+        failedSavesRef.current.delete(questionId);
         if (answersRef.current[questionId] === optionId) {
           setSaveState((state) => ({ ...state, [questionId]: "saved" }));
         }
@@ -640,6 +700,7 @@ export function TakeClient({
 
       if (attempt === BACKOFF_MS.length) {
         if (answersRef.current[questionId] === optionId) {
+          failedSavesRef.current.add(questionId);
           setSaveState((state) => ({ ...state, [questionId]: "error" }));
         }
       }
@@ -655,24 +716,51 @@ export function TakeClient({
 
   async function persistInteractive(questionId: string, answer: Record<string, unknown>) {
     setSaveState((state) => ({ ...state, [questionId]: "saving" }));
-    let ok = false;
-    try {
-      const result = await saveInteractiveAnswerAction(attemptId, questionId, answer);
-      ok = result.ok;
-    } catch {
-      ok = false;
+    const serialized = JSON.stringify(answer);
+
+    for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt += 1) {
+      if (attempt > 0) await sleep(BACKOFF_MS[attempt - 1]);
+      if (JSON.stringify(interactiveAnswersRef.current[questionId] ?? {}) !== serialized) {
+        return;
+      }
+
+      let ok = false;
+      try {
+        const result = await saveInteractiveAnswerAction(attemptId, questionId, answer);
+        ok = result.ok;
+      } catch {
+        ok = false;
+      }
+
+      if (ok) {
+        failedSavesRef.current.delete(questionId);
+        if (JSON.stringify(interactiveAnswersRef.current[questionId] ?? {}) === serialized) {
+          setSaveState((state) => ({ ...state, [questionId]: "saved" }));
+        }
+        return;
+      }
+
+      if (attempt === BACKOFF_MS.length) {
+        if (JSON.stringify(interactiveAnswersRef.current[questionId] ?? {}) === serialized) {
+          failedSavesRef.current.add(questionId);
+          setSaveState((state) => ({ ...state, [questionId]: "error" }));
+        }
+      }
     }
-    if (ok) setSaveState((state) => ({ ...state, [questionId]: "saved" }));
-    else setSaveState((state) => ({ ...state, [questionId]: "error" }));
   }
 
   function answerInteractive(answer: Record<string, unknown>) {
     if (!current) return;
-    setInteractiveAnswers((state) => ({ ...state, [current.id]: answer }));
+    const next = normalizeInteractiveAnswer(answer);
+    setInteractiveAnswers((state) => ({ ...state, [current.id]: next }));
+    interactiveAnswersRef.current = {
+      ...interactiveAnswersRef.current,
+      [current.id]: next,
+    };
     const previous = saveQueueRef.current[current.id] ?? Promise.resolve();
     saveQueueRef.current[current.id] = previous
       .catch(() => undefined)
-      .then(() => persistInteractive(current.id, answer));
+      .then(() => persistInteractive(current.id, next));
   }
 
   function chooseOption(optionId: string) {
@@ -684,7 +772,7 @@ export function TakeClient({
   function retryCurrent() {
     if (!current) return;
     const interactiveAnswer = interactiveAnswers[current.id];
-    if (interactiveAnswer) {
+    if (hasInteractiveAnswer(interactiveAnswer)) {
       const previous = saveQueueRef.current[current.id] ?? Promise.resolve();
       saveQueueRef.current[current.id] = previous
         .catch(() => undefined)
@@ -701,8 +789,10 @@ export function TakeClient({
     setNavOpen(false);
   }
 
+  const keyHandlerRef = React.useRef<(event: KeyboardEvent) => void>(() => {});
+
   React.useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
+    keyHandlerRef.current = (event: KeyboardEvent) => {
       if (navOpen || confirmOpen || submitting) return;
       const target = event.target as HTMLElement | null;
       if (
@@ -719,7 +809,9 @@ export function TakeClient({
       }
       if (event.key === "ArrowRight") {
         event.preventDefault();
-        setCurrentIndex((index) => Math.min(questions.length - 1, index + 1));
+        setCurrentIndex((index) =>
+          Math.min(questions.length - 1, index + 1),
+        );
         return;
       }
 
@@ -732,11 +824,17 @@ export function TakeClient({
           chooseOption(option.id);
         }
       }
+    };
+  });
+
+  React.useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      keyHandlerRef.current(event);
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, []);
 
   if (!current) {
     return (
@@ -765,7 +863,7 @@ export function TakeClient({
         const answered =
           question.questionType === "multiple_choice"
             ? Boolean(answers[question.id])
-            : Boolean(interactiveAnswers[question.id]);
+            : hasInteractiveAnswer(interactiveAnswers[question.id]);
         const active = index === currentIndex;
         const failed = saveState[question.id] === "error";
         return (

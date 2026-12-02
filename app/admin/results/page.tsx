@@ -59,19 +59,24 @@ export default async function ResultsPage({
         .from("profiles")
         .select("id, full_name, username")
         .eq("role", "student")
-        .order("full_name"),
+        .order("full_name")
+        .limit(1000),
       supabase
         .from("tests")
         .select("id, title, level")
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(500),
       supabase
         .from("profiles")
         .select("id, full_name")
-        .eq("role", "teacher"),
+        .eq("role", "teacher")
+        .order("full_name")
+        .limit(500),
       supabase
         .from("teacher_students")
         .select("student_id, teacher_id")
-        .is("ended_at", null),
+        .is("ended_at", null)
+        .limit(10000),
     ]);
 
   const teacherNames = new Map(

@@ -5,6 +5,7 @@ import { LinkButton } from "@/components/ui/link-button";
 import { createClient } from "@/lib/supabase/server";
 import { requireStudent } from "@/lib/auth";
 import { formatDuration } from "@/lib/format";
+import { isPast } from "@/lib/date";
 import { StartTestButton } from "./start-test-button";
 
 export const metadata = { title: "Instruksi tes" };
@@ -31,8 +32,6 @@ export default async function TestInstructionsPage({
   const { id } = await params;
   const supabase = await createClient();
 
-  await supabase.rpc("finalize_expired_attempts");
-
   const [summaryResult, attemptResult] = await Promise.all([
     supabase.rpc("get_test_summary", { p_test_id: id }),
     supabase
@@ -48,7 +47,11 @@ export default async function TestInstructionsPage({
   const attempt = attemptResult.data;
 
   if (attempt?.status === "in_progress") {
-    redirect(`/tests/${id}/take`);
+    if (!isPast(attempt.expires_at)) {
+      redirect(`/tests/${id}/take`);
+    }
+    // Attempt sudah lewat waktu: finalisasi attempt milik murid ini saja.
+    await supabase.rpc("submit_attempt", { p_attempt_id: attempt.id });
   }
   if (attempt) {
     redirect(`/tests/${id}/done`);

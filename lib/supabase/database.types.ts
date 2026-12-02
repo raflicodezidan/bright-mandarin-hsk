@@ -524,6 +524,19 @@ export type Database = {
           total_count: number;
         }[];
       };
+      get_test_summaries: {
+        Args: { p_test_ids: string[] };
+        Returns: {
+          id: string;
+          title: string;
+          level: number;
+          description: string;
+          duration_minutes: number;
+          listening_count: number;
+          reading_count: number;
+          total_count: number;
+        }[];
+      };
       start_attempt: {
         Args: { p_test_id: string };
         Returns: {

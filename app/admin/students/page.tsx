@@ -20,6 +20,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isOwnerRole, requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { sanitizeSearchTerm } from "@/lib/search-term";
 
 export const metadata = { title: "Murid" };
 
@@ -41,7 +42,7 @@ export default async function StudentsPage({
   const profile = await requireStaff();
   const isOwner = isOwnerRole(profile.role);
   const params = await searchParams;
-  const q = (params.q ?? "").trim();
+  const q = sanitizeSearchTerm(params.q);
   const status =
     params.status === "active" || params.status === "inactive"
       ? params.status
@@ -144,7 +145,7 @@ export default async function StudentsPage({
             <Input
               id="q"
               name="q"
-              defaultValue={q}
+              defaultValue={q ?? ""}
               placeholder="Cari nama atau username"
             />
           </div>

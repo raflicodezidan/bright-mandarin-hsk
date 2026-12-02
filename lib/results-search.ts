@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { sanitizeSearchTerm } from "@/lib/search-term";
 
 const MAX_MATCHED_STUDENTS = 500;
 
@@ -16,7 +17,10 @@ export async function searchStudentIds(
   supabase: SupabaseClient<Database>,
   term: string,
 ): Promise<StudentSearch> {
-  const pattern = `%${term}%`;
+  const safeTerm = sanitizeSearchTerm(term);
+  if (!safeTerm) return { ids: [], failed: false };
+
+  const pattern = `%${safeTerm}%`;
   const { data, error } = await supabase
     .from("profiles")
     .select("id")

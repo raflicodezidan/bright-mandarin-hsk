@@ -6,8 +6,44 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { requireStudent } from "@/lib/auth";
 import { formatDuration, formatTime } from "@/lib/format";
+import { isPast } from "@/lib/date";
+import type { Database } from "@/lib/supabase/database.types";
 
 export const metadata = { title: "Tes" };
+
+type TestSummary =
+  Database["public"]["Functions"]["get_test_summary"]["Returns"][number];
+
+/**
+ * Mengambil ringkasan banyak tes dalam satu RPC. Jika fungsi batch belum
+ * tersedia di database (migrasi belum diterapkan), fallback ke pemanggilan
+ * per tes agar halaman tetap berfungsi.
+ */
+async function loadTestSummaries(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  testIds: string[],
+): Promise<Map<string, TestSummary>> {
+  if (testIds.length === 0) return new Map();
+
+  const { data, error } = await supabase.rpc("get_test_summaries", {
+    p_test_ids: testIds,
+  });
+  if (!error && data) {
+    return new Map(data.map((summary) => [summary.id, summary]));
+  }
+
+  const summaries = new Map<string, TestSummary>();
+  await Promise.all(
+    testIds.map(async (testId) => {
+      const { data: single } = await supabase.rpc("get_test_summary", {
+        p_test_id: testId,
+      });
+      const summary = single?.[0];
+      if (summary) summaries.set(testId, summary);
+    }),
+  );
+  return summaries;
+}
 
 type StatusMeta = { label: string; dot: string; color: string; mode: TestActionMode };
 
@@ -45,8 +81,6 @@ export default async function StudentTestsPage() {
   await requireStudent();
   const supabase = await createClient();
 
-  await supabase.rpc("finalize_expired_attempts");
-
   const [testsResult, attemptsResult] = await Promise.all([
     supabase
       .from("tests")
@@ -55,8 +89,29 @@ export default async function StudentTestsPage() {
     supabase.from("student_attempt_status").select("*"),
   ]);
 
+  const attempts = attemptsResult.data ?? [];
+
+  // Finalisasi hanya attempt milik murid ini. Attempt yang masih aktif tidak
+  // disentuh; submit_attempt mengubah status menjadi expired hanya jika
+  // expires_at sudah lewat.
+  const expired = attempts.filter(
+    (attempt) =>
+      attempt.status === "in_progress" && isPast(attempt.expires_at),
+  );
+  if (expired.length > 0) {
+    const results = await Promise.all(
+      expired.map((attempt) =>
+        supabase.rpc("submit_attempt", { p_attempt_id: attempt.id }),
+      ),
+    );
+    results.forEach((result, index) => {
+      const status = result.data?.[0]?.status;
+      if (status) expired[index].status = status;
+    });
+  }
+
   const attemptsByTest = new Map(
-    (attemptsResult.data ?? []).map((attempt) => [attempt.test_id, attempt]),
+    attempts.map((attempt) => [attempt.test_id, attempt]),
   );
 
   const visible = (testsResult.data ?? []).filter((test) => {
@@ -65,14 +120,14 @@ export default async function StudentTestsPage() {
     return attempt?.status === "in_progress";
   });
 
-  const summaries = await Promise.all(
-    visible.map(async (test) => {
-      const { data } = await supabase.rpc("get_test_summary", {
-        p_test_id: test.id,
-      });
-      return { test, summary: data?.[0] };
-    }),
+  const summaryByTest = await loadTestSummaries(
+    supabase,
+    visible.map((test) => test.id),
   );
+  const summaries = visible.map((test) => ({
+    test,
+    summary: summaryByTest.get(test.id),
+  }));
 
   return (
     <>

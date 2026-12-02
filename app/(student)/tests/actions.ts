@@ -20,6 +20,25 @@ async function guardStudent(): Promise<{ ok: false; error: string } | null> {
 
 const uuid = z.string().uuid();
 
+// Jawaban interaktif berasal dari browser, jadi bentuk dan ukurannya dibatasi
+// sebelum diteruskan ke database. Validasi semantik per tipe soal tetap
+// dilakukan oleh fungsi save_interactive_answer.
+const interactiveId = z.string().min(1).max(80);
+const MAX_INTERACTIVE_ANSWER_BYTES = 16 * 1024;
+const interactiveAnswerSchema = z.union([
+  z.strictObject({}),
+  z.strictObject({ selectedLabel: z.string().min(1).max(80) }),
+  z.strictObject({
+    matches: z
+      .record(interactiveId, interactiveId)
+      .refine(
+        (value) => Object.keys(value).length <= 30,
+        "Terlalu banyak pasangan jawaban.",
+      ),
+  }),
+  z.strictObject({ order: z.array(interactiveId).max(60) }),
+]);
+
 export async function startTestAction(
   testId: string,
 ): Promise<
@@ -96,8 +115,11 @@ export async function saveInteractiveAnswerAction(
   if (!uuid.safeParse(attemptId).success || !uuid.safeParse(questionId).success) {
     return { ok: false, error: "Data jawaban tidak valid." };
   }
-  const parsed = z.record(z.string(), z.unknown()).safeParse(answer);
+  const parsed = interactiveAnswerSchema.safeParse(answer);
   if (!parsed.success) return { ok: false, error: "Format jawaban tidak valid." };
+  if (Buffer.byteLength(JSON.stringify(parsed.data), "utf8") > MAX_INTERACTIVE_ANSWER_BYTES) {
+    return { ok: false, error: "Jawaban terlalu besar." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_interactive_answer", {

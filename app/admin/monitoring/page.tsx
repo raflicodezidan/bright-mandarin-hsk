@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkButton } from "@/components/ui/link-button";
+import { Alert } from "@/components/ui/alert";
 import { TeacherStudentMonitor } from "@/components/admin/reports/teacher-student-monitor";
 import { OwnerAnalyticsChart } from "@/components/admin/reports/owner-analytics-chart";
 
@@ -56,19 +57,23 @@ export default async function OwnerMonitoringPage() {
   await requireOwner();
   const supabase = await createClient();
 
+  const MAX_MONITORING_ATTEMPTS = 10000;
+
   const teachersResult = await supabase
     .from("profiles")
     .select("id, full_name, username, avatar_path, is_active")
     .eq("role", "teacher")
     .order("is_active", { ascending: false })
-    .order("full_name", { ascending: true });
+    .order("full_name", { ascending: true })
+    .limit(500);
 
   const teachers = teachersResult.data ?? [];
 
   const assignmentsResult = await supabase
     .from("teacher_students")
     .select("teacher_id, student_id, assigned_at")
-    .is("ended_at", null);
+    .is("ended_at", null)
+    .limit(10000);
 
   const assignments = assignmentsResult.data ?? [];
   const studentIds = Array.from(new Set(assignments.map((item) => item.student_id)));
@@ -79,6 +84,7 @@ export default async function OwnerMonitoringPage() {
           .from("profiles")
           .select("id, full_name, username, avatar_path, is_active")
           .in("id", studentIds)
+          .limit(10000)
       : Promise.resolve({ data: [] }),
     studentIds.length > 0
       ? supabase
@@ -89,8 +95,12 @@ export default async function OwnerMonitoringPage() {
           .in("student_id", studentIds)
           .in("status", ["submitted", "expired"])
           .order("submitted_at", { ascending: false })
+          .limit(MAX_MONITORING_ATTEMPTS)
       : Promise.resolve({ data: [] }),
   ]);
+
+  const attemptsTruncated =
+    (attemptsResult.data ?? []).length >= MAX_MONITORING_ATTEMPTS;
 
   const studentProfileMap = new Map(
     (studentsResult.data ?? []).map((student) => [student.id, student]),
@@ -217,6 +227,13 @@ export default async function OwnerMonitoringPage() {
       />
 
       <div className="flex flex-col gap-8">
+        {attemptsTruncated ? (
+          <Alert tone="warning">
+            Menampilkan {MAX_MONITORING_ATTEMPTS.toLocaleString("id-ID")}{" "}
+            pengerjaan terbaru. Ringkasan mungkin belum mencakup riwayat yang
+            lebih lama.
+          </Alert>
+        ) : null}
         <section
           aria-label="Ringkasan nilai"
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"

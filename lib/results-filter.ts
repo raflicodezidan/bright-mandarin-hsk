@@ -1,4 +1,6 @@
-export const MAX_RESULT_QUERY_LENGTH = 80;
+import { MAX_SEARCH_LENGTH, sanitizeSearchTerm } from "@/lib/search-term";
+
+export const MAX_RESULT_QUERY_LENGTH = MAX_SEARCH_LENGTH;
 
 export type ResultFilters = {
   q: string | null;
@@ -13,19 +15,8 @@ export type ResultFilters = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Karakter `,` `(` `)` dan `\` merusak sintaks filter PostgREST, jadi dibuang.
- * `%` dan `_` dibiarkan agar murid dapat dicari memakai wildcard.
- */
 function parseQuery(raw: string | null): string | null {
-  if (!raw) return null;
-  const cleaned = raw
-    .replace(/[,()\\]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_RESULT_QUERY_LENGTH)
-    .trim();
-  return cleaned.length > 0 ? cleaned : null;
+  return sanitizeSearchTerm(raw, MAX_RESULT_QUERY_LENGTH);
 }
 
 export function parseResultFilters(params: URLSearchParams): ResultFilters {

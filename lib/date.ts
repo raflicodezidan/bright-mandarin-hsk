@@ -1,3 +1,8 @@
+export function isPast(isoTimestamp: string, nowMs = Date.now()): boolean {
+  const value = new Date(isoTimestamp).getTime();
+  return Number.isFinite(value) && value <= nowMs;
+}
+
 export function wibDayStart(dateOnly: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOnly)) return null;
   const date = new Date(`${dateOnly}T00:00:00+07:00`);

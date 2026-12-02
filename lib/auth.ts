@@ -21,21 +21,23 @@ export function staffHome(role: ProfileRole): string {
 
 export const getSessionProfile = cache(async () => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() memverifikasi JWT secara lokal saat project memakai signing
+  // key asimetris, sehingga tidak perlu round-trip ke Auth pada setiap request.
+  // Jika masih memakai JWT simetris, Supabase otomatis memverifikasi ke server.
+  const { data, error } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
 
-  if (!user) return null;
+  if (error || !userId) return null;
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("*")
-    .eq("id", user.id)
+    .eq("id", userId)
     .maybeSingle();
 
   if (!profile || !profile.is_active) return null;
 
-  return { user, profile };
+  return { userId, profile };
 });
 
 export async function requireOwner(): Promise<Profile> {

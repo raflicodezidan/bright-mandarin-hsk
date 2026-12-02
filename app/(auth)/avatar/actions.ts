@@ -98,7 +98,7 @@ export async function removeAvatarAction(): Promise<{ ok: true } | { ok: false; 
   const { error: dbError } = await supabase
     .from("profiles")
     .update({ avatar_path: null })
-    .eq("id", session.user.id);
+    .eq("id", session.profile.id);
 
   if (dbError) {
     return { ok: false, error: "Gagal menghapus foto profil." };
