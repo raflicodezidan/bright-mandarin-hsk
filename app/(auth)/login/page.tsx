@@ -35,7 +35,7 @@ export default async function LoginPage() {
             className="h-auto w-[160px] mix-blend-multiply"
           />
           <p className="mt-3 font-mono text-[10px] font-medium uppercase leading-3 tracking-[0.12em] text-[#71717A]">
-            Portal Bright Mandarin
+            Bright Mandarin Online HSK
           </p>
 
           <h1 className="mt-6 text-[20px] font-bold leading-7 tracking-[-0.02em] text-[#18181B]">
