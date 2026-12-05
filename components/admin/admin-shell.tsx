@@ -110,10 +110,7 @@ function Navigation({
   onNavigate?: () => void;
 }) {
   return (
-    <nav aria-label="Menu utama" className="flex flex-col gap-1">
-      <p className="mb-2 px-3 pt-4 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#71717A]">
-        Menu utama
-      </p>
+    <nav aria-label="Menu utama" className="flex flex-col gap-1 pt-4">
       {NAV_ITEMS.filter((item) => item.roles.includes(role)).map(
         ({ href, label, icon: Icon, exact }) => {
           const active = isActive(pathname, href, exact);
