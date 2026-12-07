@@ -29,6 +29,11 @@ npx supabase gen types typescript --project-id <project-ref> --schema public \
   > lib/supabase/database.types.ts
 ```
 
+Catatan: signature `get_student_tests`, `get_student_test_detail`, dan
+`get_attempt_paper` di `lib/supabase/database.types.ts` ditulis manual karena
+generator menandai kolom hasil `LEFT JOIN` sebagai non-null. Jika tipe
+diregenerasi, periksa ulang nullability ketiga RPC tersebut dan call site-nya.
+
 ## Tabel
 
 | Tabel | Isi |
