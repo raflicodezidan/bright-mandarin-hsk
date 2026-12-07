@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { z } from "zod";
 import { ArrowLeft } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { LinkButton } from "@/components/ui/link-button";
@@ -7,8 +8,22 @@ import { requireStudent } from "@/lib/auth";
 import { formatDuration } from "@/lib/format";
 import { isPast } from "@/lib/date";
 import { StartTestButton } from "./start-test-button";
+import type { Database } from "@/lib/supabase/database.types";
 
 export const metadata = { title: "Instruksi tes" };
+
+type GeneratedTestDetail =
+  Database["public"]["Functions"]["get_student_test_detail"]["Returns"][number];
+
+// Kolom attempt berasal dari LEFT JOIN sehingga bisa null.
+type StudentTestDetail = Omit<
+  GeneratedTestDetail,
+  "attempt_id" | "attempt_status" | "attempt_expires_at"
+> & {
+  attempt_id: string | null;
+  attempt_status: Database["public"]["Enums"]["attempt_status"] | null;
+  attempt_expires_at: string | null;
+};
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
@@ -30,30 +45,30 @@ export default async function TestInstructionsPage({
 }) {
   await requireStudent();
   const { id } = await params;
+
+  if (!z.string().uuid().safeParse(id).success) notFound();
+
   const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_student_test_detail", {
+    p_test_id: id,
+  });
 
-  const [summaryResult, attemptResult] = await Promise.all([
-    supabase.rpc("get_test_summary", { p_test_id: id }),
-    supabase
-      .from("student_attempt_status")
-      .select("*")
-      .eq("test_id", id)
-      .maybeSingle(),
-  ]);
+  const summary = ((data ?? []) as StudentTestDetail[])[0];
+  if (error || !summary) notFound();
 
-  const summary = summaryResult.data?.[0];
-  if (!summary) notFound();
-
-  const attempt = attemptResult.data;
-
-  if (attempt?.status === "in_progress") {
-    if (!isPast(attempt.expires_at)) {
+  if (summary.attempt_status === "in_progress") {
+    if (!summary.attempt_id || !summary.attempt_expires_at) {
+      redirect(`/tests/${id}/done`);
+    }
+    if (!isPast(summary.attempt_expires_at)) {
       redirect(`/tests/${id}/take`);
     }
     // Attempt sudah lewat waktu: finalisasi attempt milik murid ini saja.
-    await supabase.rpc("submit_attempt", { p_attempt_id: attempt.id });
+    await supabase.rpc("submit_attempt", {
+      p_attempt_id: summary.attempt_id,
+    });
   }
-  if (attempt) {
+  if (summary.attempt_status) {
     redirect(`/tests/${id}/done`);
   }
 

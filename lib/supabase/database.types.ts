@@ -537,6 +537,62 @@ export type Database = {
           total_count: number;
         }[];
       };
+      get_student_tests: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          title: string;
+          level: number;
+          description: string;
+          duration_minutes: number;
+          test_status: Database["public"]["Enums"]["test_status"];
+          listening_count: number;
+          reading_count: number;
+          total_count: number;
+          attempt_id: string | null;
+          attempt_status: Database["public"]["Enums"]["attempt_status"] | null;
+          attempt_expires_at: string | null;
+          updated_at: string;
+        }[];
+      };
+      get_student_test_detail: {
+        Args: { p_test_id: string };
+        Returns: {
+          id: string;
+          title: string;
+          level: number;
+          description: string;
+          duration_minutes: number;
+          listening_count: number;
+          reading_count: number;
+          total_count: number;
+          attempt_id: string | null;
+          attempt_status: Database["public"]["Enums"]["attempt_status"] | null;
+          attempt_expires_at: string | null;
+        }[];
+      };
+      get_attempt_paper: {
+        Args: { p_test_id: string };
+        Returns: {
+          attempt_id: string;
+          attempt_status: Database["public"]["Enums"]["attempt_status"];
+          attempt_expires_at: string;
+          server_now: string;
+          test_title: string;
+          student_pdf_path: string | null;
+          question_id: string | null;
+          section: Database["public"]["Enums"]["question_section"] | null;
+          question_position: number | null;
+          prompt: string | null;
+          image_path: string | null;
+          audio_path: string | null;
+          question_type: Database["public"]["Enums"]["question_type"] | null;
+          interaction_config: Json | null;
+          options: Json;
+          selected_option_id: string | null;
+          answer_payload: Json | null;
+        }[];
+      };
       start_attempt: {
         Args: { p_test_id: string };
         Returns: {

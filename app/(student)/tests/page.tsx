@@ -11,38 +11,31 @@ import type { Database } from "@/lib/supabase/database.types";
 
 export const metadata = { title: "Tes" };
 
-type TestSummary =
-  Database["public"]["Functions"]["get_test_summary"]["Returns"][number];
+type GeneratedStudentTest =
+  Database["public"]["Functions"]["get_student_tests"]["Returns"][number];
 
-/**
- * Mengambil ringkasan banyak tes dalam satu RPC. Jika fungsi batch belum
- * tersedia di database (migrasi belum diterapkan), fallback ke pemanggilan
- * per tes agar halaman tetap berfungsi.
- */
-async function loadTestSummaries(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  testIds: string[],
-): Promise<Map<string, TestSummary>> {
-  if (testIds.length === 0) return new Map();
+// Kolom attempt berasal dari LEFT JOIN sehingga bisa null.
+type StudentTest = Omit<
+  GeneratedStudentTest,
+  "attempt_id" | "attempt_status" | "attempt_expires_at"
+> & {
+  attempt_id: string | null;
+  attempt_status: Database["public"]["Enums"]["attempt_status"] | null;
+  attempt_expires_at: string | null;
+};
 
-  const { data, error } = await supabase.rpc("get_test_summaries", {
-    p_test_ids: testIds,
-  });
-  if (!error && data) {
-    return new Map(data.map((summary) => [summary.id, summary]));
-  }
+type ExpiredAttempt = StudentTest & {
+  attempt_id: string;
+  attempt_expires_at: string;
+};
 
-  const summaries = new Map<string, TestSummary>();
-  await Promise.all(
-    testIds.map(async (testId) => {
-      const { data: single } = await supabase.rpc("get_test_summary", {
-        p_test_id: testId,
-      });
-      const summary = single?.[0];
-      if (summary) summaries.set(testId, summary);
-    }),
+function hasExpiredAttempt(test: StudentTest): test is ExpiredAttempt {
+  return (
+    test.attempt_status === "in_progress" &&
+    test.attempt_id !== null &&
+    test.attempt_expires_at !== null &&
+    isPast(test.attempt_expires_at)
   );
-  return summaries;
 }
 
 type StatusMeta = { label: string; dot: string; color: string; mode: TestActionMode };
@@ -81,53 +74,33 @@ export default async function StudentTestsPage() {
   await requireStudent();
   const supabase = await createClient();
 
-  const [testsResult, attemptsResult] = await Promise.all([
-    supabase
-      .from("tests")
-      .select("id, title, level, duration_minutes, status")
-      .order("updated_at", { ascending: false }),
-    supabase.from("student_attempt_status").select("*"),
-  ]);
+  const { data, error } = await supabase.rpc("get_student_tests");
+  const tests = (data ?? []) as StudentTest[];
 
-  const attempts = attemptsResult.data ?? [];
+  if (error) {
+    throw new Error("Gagal memuat daftar tes.");
+  }
 
   // Finalisasi hanya attempt milik murid ini. Attempt yang masih aktif tidak
   // disentuh; submit_attempt mengubah status menjadi expired hanya jika
   // expires_at sudah lewat.
-  const expired = attempts.filter(
-    (attempt) =>
-      attempt.status === "in_progress" && isPast(attempt.expires_at),
-  );
+  const expired = tests.filter(hasExpiredAttempt);
   if (expired.length > 0) {
     const results = await Promise.all(
-      expired.map((attempt) =>
-        supabase.rpc("submit_attempt", { p_attempt_id: attempt.id }),
+      expired.map((test) =>
+        supabase.rpc("submit_attempt", { p_attempt_id: test.attempt_id }),
       ),
     );
     results.forEach((result, index) => {
       const status = result.data?.[0]?.status;
-      if (status) expired[index].status = status;
+      if (status) expired[index].attempt_status = status;
     });
   }
 
-  const attemptsByTest = new Map(
-    attempts.map((attempt) => [attempt.test_id, attempt]),
+  const visible = tests.filter(
+    (test) =>
+      test.test_status === "open" || test.attempt_status === "in_progress",
   );
-
-  const visible = (testsResult.data ?? []).filter((test) => {
-    if (test.status === "open") return true;
-    const attempt = attemptsByTest.get(test.id);
-    return attempt?.status === "in_progress";
-  });
-
-  const summaryByTest = await loadTestSummaries(
-    supabase,
-    visible.map((test) => test.id),
-  );
-  const summaries = visible.map((test) => ({
-    test,
-    summary: summaryByTest.get(test.id),
-  }));
 
   return (
     <>
@@ -140,7 +113,7 @@ export default async function StudentTestsPage() {
         </p>
       </header>
 
-      {summaries.length === 0 ? (
+      {visible.length === 0 ? (
         <div className="rounded-[3px] border border-[#DCD9D0] bg-[#FAF9F6] px-8 py-12">
           <p className="text-[16px] font-semibold text-[#18181B]">Belum ada tes</p>
           <p className="mt-1 text-[13px] text-[#52525B]">
@@ -149,12 +122,11 @@ export default async function StudentTestsPage() {
         </div>
       ) : (
         <ul className="divide-y divide-[#DCD9D0] rounded-[3px] border border-[#DCD9D0] bg-[#FAF9F6]">
-          {summaries.map(({ test, summary }) => {
-            const attempt = attemptsByTest.get(test.id);
+          {visible.map((test) => {
             const status =
-              attempt?.status === "in_progress"
+              test.attempt_status === "in_progress"
                 ? STATUS.in_progress
-                : attempt
+                : test.attempt_status
                   ? STATUS.done
                   : STATUS.open;
 
@@ -183,7 +155,7 @@ export default async function StudentTestsPage() {
                       <Meta label="Level" value={`HSK ${test.level}`} />
                     </div>
                     <div className="px-5">
-                      <Meta label="Soal" value={String(summary?.total_count ?? 0)} />
+                      <Meta label="Soal" value={String(test.total_count)} />
                     </div>
                     <div className="pl-5">
                       <Meta label="Durasi" value={formatDuration(test.duration_minutes)} />
@@ -195,8 +167,8 @@ export default async function StudentTestsPage() {
                     title={test.title}
                     level={test.level}
                     durationMinutes={test.duration_minutes}
-                    questionCount={summary?.total_count ?? 0}
-                    description={summary?.description}
+                    questionCount={test.total_count}
+                    description={test.description}
                     mode={status.mode}
                   />
                   </div>

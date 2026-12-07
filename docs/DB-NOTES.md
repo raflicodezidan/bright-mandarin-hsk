@@ -1,17 +1,16 @@
 # Catatan Database
 
 Skema: `supabase/migrations/0001_init.sql` sampai
-`supabase/migrations/0006_multi_teacher_owner.sql`. Semua tabel memakai RLS.
+`supabase/migrations/0020_performance_hotpaths.sql`. Semua tabel memakai RLS.
 
 ## Cara menjalankan migrasi
 
 Pilihan A — SQL Editor (paling cepat untuk project baru):
 
 1. Buka Supabase Dashboard → SQL Editor → New query.
-2. Jalankan migrasi berurutan: `0001_init.sql`, `0002_admin_functions.sql`,
-   `0003_student_access.sql`, `0004_allow_question_text_edits_after_attempts.sql`,
-   `0005_allow_test_level_and_duration_edits.sql`, lalu
-   `0006_multi_teacher_owner.sql`.
+2. Jalankan semua file di `supabase/migrations/` berurutan (`0001` sampai
+   `0020`). Migrasi `0018`–`0020` berisi hardening dan optimasi hot path
+   ujian; versi aplikasi ini membutuhkan `0020` agar halaman murid berfungsi.
 3. Periksa di Table Editor: tabel `profiles`, `teacher_students`,
    `test_assignments`, `tests`, `questions`, `question_options`, `answer_keys`,
    `attempts`, `attempt_answers`, dan bucket privat `question-media` ada.
@@ -61,7 +60,10 @@ npx supabase gen types typescript --project-id <project-ref> --schema public \
 | `storage.objects` (`question-media`) | tidak ada policy | tidak ada policy (unggah lewat Server Action + service role) | SELECT/INSERT/UPDATE/DELETE |
 
 Bucket `question-media` privat. Murid menerima media hanya lewat signed URL
-yang dibuat server setelah memverifikasi attempt aktif (tahap 4).
+yang dibuat server setelah otorisasi. Untuk media soal dan opsi, RLS
+`questions`/`question_options` sudah membatasi baris ke attempt aktif, jadi
+route media tidak mengulang pengecekan attempt. PDF murid dan audio bersama
+tetap diperiksa eksplisit karena tes `open` terlihat sebelum attempt dimulai.
 
 Tes terlihat murid jika tes `open` dan ditugaskan ke guru aktifnya, dibuat oleh
 guru aktifnya, atau merupakan tes global owner (tes owner tanpa penugasan).
@@ -89,8 +91,13 @@ Server Action juga memeriksa kepemilikan secara eksplisit.
 | `student_can_access_test(uuid)` | authenticated | tes yang boleh dilihat murid |
 | `can_manage_attempt(uuid)` | authenticated | owner atau guru pengampu murid |
 | `get_test_summary(uuid)` | authenticated | hanya tes yang dapat diakses |
-| `start_attempt(uuid)` | authenticated | atomik; unique `(test_id, student_id)`; mengembalikan attempt `in_progress` yang ada |
-| `save_answer(uuid, uuid, uuid)` | authenticated | validasi pemilik attempt, batas `expires_at + 5s`, soal & opsi milik tes |
+| `get_test_summaries(uuid[])` | authenticated | ringkasan banyak tes dalam satu round-trip |
+| `get_student_tests()` | authenticated | daftar tes + status attempt murid dalam satu RPC; tanpa kunci jawaban |
+| `get_student_test_detail(uuid)` | authenticated | detail satu tes + attempt murid; satu RPC |
+| `get_attempt_paper(uuid)` | authenticated | kertas ujian murid: soal, opsi, jawaban tersimpan; tanpa kunci jawaban/skor |
+| `start_attempt(uuid)` | authenticated | atomik `on conflict`; unique `(test_id, student_id)`; tanpa lock baris pada jalur normal |
+| `save_answer(uuid, uuid, uuid)` | authenticated | validasi pemilik attempt, batas `expires_at + 5s`, soal & opsi milik tes; lock `for key share` |
+| `save_interactive_answer(uuid, uuid, jsonb)` | authenticated | validasi bentuk jawaban interaktif; lock `for key share` |
 | `submit_attempt(uuid)` | authenticated | idempotent, penilaian dari jawaban tersimpan |
 | `finalize_expired_attempts()` | authenticated | menutup attempt yang lewat waktu |
 | `reset_attempt(uuid)` | authenticated | owner atau guru pengampu murid |
@@ -114,6 +121,30 @@ attempt yang ditemukan sudah kedaluwarsa (sudah difinalkan sebagai `expired`).
 Aplikasi memeriksa `expires_at <= server_now` lalu mengarahkan ke halaman
 selesai. Ini menghindari `raise exception` yang akan membatalkan pembaruan skor
 di dalam transaksi yang sama.
+
+## Hot path ujian (migrasi 0020)
+
+- `start_attempt` memakai `insert ... on conflict (test_id, student_id) do
+  nothing`; jalur normal tidak lagi mengunci baris attempt. Balapan
+  double-click dikembalikan sebagai attempt yang sama, bukan error.
+- `save_answer` dan `save_interactive_answer` memakai `for key share` pada baris
+  attempt. Simpanan ke soal berbeda tidak saling mengunci, tetapi
+  `submit_attempt` tetap menunggu jawaban yang sedang ditulis.
+- Helper akses (`is_owner`, `is_teacher`, `has_active_attempt`,
+  `has_active_attempt_for_question`, `student_can_access_test`) membungkus
+  `auth.uid()` dengan subquery agar dihitung sekali per query (initplan), bukan
+  per baris.
+- `/tests`, `/tests/[id]`, dan halaman take masing-masing memakai satu RPC
+  (`get_student_tests`, `get_student_test_detail`, `get_attempt_paper`) sehingga
+  tidak ada N+1 atau beberapa round-trip per request.
+- `get_attempt_paper` hanya mengembalikan soal selama attempt `in_progress` dan
+  belum kedaluwarsa; attempt kedaluwarsa tetap mengembalikan satu baris status
+  agar halaman bisa memfinalisasi. Kunci jawaban dan skor tidak pernah ikut.
+- Index parsial pada kolom media (`image_path`, `audio_path`,
+  `listening_audio_path`, `student_pdf_path`, `pdf_path`) mempercepat
+  otorisasi `/api/media`. Signed URL di-cache 5 menit di server dengan TTL URL
+  10 menit dan dedupe permintaan bersamaan; otorisasi tetap dicek setiap
+  request.
 
 ## Relasi guru–murid dan penugasan tes
 
