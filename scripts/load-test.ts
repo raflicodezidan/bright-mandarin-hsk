@@ -10,6 +10,9 @@ import type { Database } from "../lib/supabase/database.types";
  *   npx tsx scripts/load-test.ts --users 20 --base-url http://localhost:3001
  *
  * Opsi: --users <1-100>, --base-url <url>, --test-id <uuid>, --keep.
+ * Untuk 100 user, Supabase Auth membatasi ~30 login per 5 menit per IP.
+ * Gunakan --login-batch-size 25 --login-batch-delay-ms 330000 agar login
+ * bertahap, lalu semua skenario tetap dijalankan bersamaan.
  * Tanpa --keep, akun uji dihapus otomatis (termasuk relasi guru-murid).
  * Jalankan terhadap build produksi (`next build` + `next start`), bukan dev
  * server, agar hasil tidak didominasi kompilasi on-demand.
@@ -34,6 +37,8 @@ type Options = {
   baseUrl: string;
   testId: string | null;
   keep: boolean;
+  loginBatchSize: number;
+  loginBatchDelayMs: number;
 };
 
 function loadEnv() {
@@ -53,6 +58,8 @@ function parseArgs(): Options {
   let baseUrl = "http://localhost:3000";
   let testId: string | null = null;
   let keep = false;
+  let loginBatchSize = 0;
+  let loginBatchDelayMs = 330_000;
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -69,6 +76,20 @@ function parseArgs(): Options {
     } else if (arg === "--test-id") {
       testId = args[i + 1] ?? null;
       i += 1;
+    } else if (arg === "--login-batch-size") {
+      const value = Number(args[i + 1]);
+      if (!Number.isInteger(value) || value < 1 || value > 100) {
+        throw new Error("--login-batch-size harus bilangan bulat 1-100.");
+      }
+      loginBatchSize = value;
+      i += 1;
+    } else if (arg === "--login-batch-delay-ms") {
+      const value = Number(args[i + 1]);
+      if (!Number.isInteger(value) || value < 0) {
+        throw new Error("--login-batch-delay-ms harus bilangan bulat >= 0.");
+      }
+      loginBatchDelayMs = value;
+      i += 1;
     } else if (arg === "--keep") {
       keep = true;
     } else {
@@ -76,7 +97,7 @@ function parseArgs(): Options {
     }
   }
 
-  return { users, baseUrl, testId, keep };
+  return { users, baseUrl, testId, keep, loginBatchSize, loginBatchDelayMs };
 }
 
 function percentile(sorted: number[], p: number): number {
@@ -425,31 +446,54 @@ async function main() {
     console.log("Membuat akun uji...");
     created.push(...(await createUsers(admin, options.users, domain, test.id)));
 
-    console.log("Login paralel...");
-    const sessions = await Promise.all(
-      created.map(async (user) => {
-        const started = performance.now();
-        try {
-          const session = await loginUser(url, anonKey, user.email, user.password);
-          samples.push({
-            endpoint: "auth: login",
-            ms: performance.now() - started,
-            status: 200,
-            ok: true,
-          });
-          return { user, ...session };
-        } catch (error) {
-          samples.push({
-            endpoint: "auth: login",
-            ms: performance.now() - started,
-            status: 0,
-            ok: false,
-          });
-          console.error(`Login gagal ${user.username}:`, error instanceof Error ? error.message : error);
-          return null;
+    const runLogins = (batch: TestUser[]) =>
+      Promise.all(
+        batch.map(async (user) => {
+          const started = performance.now();
+          try {
+            const session = await loginUser(url, anonKey, user.email, user.password);
+            samples.push({
+              endpoint: "auth: login",
+              ms: performance.now() - started,
+              status: 200,
+              ok: true,
+            });
+            return { user, ...session };
+          } catch (error) {
+            samples.push({
+              endpoint: "auth: login",
+              ms: performance.now() - started,
+              status: 0,
+              ok: false,
+            });
+            console.error(`Login gagal ${user.username}:`, error instanceof Error ? error.message : error);
+            return null;
+          }
+        }),
+      ).then((results) =>
+        results.filter((item): item is NonNullable<typeof item> => item !== null),
+      );
+
+    const sessions: Awaited<ReturnType<typeof runLogins>> = [];
+    if (options.loginBatchSize > 0) {
+      const batchSize = options.loginBatchSize;
+      console.log(
+        `Login bertahap: ${batchSize} per batch, jeda ${Math.round(options.loginBatchDelayMs / 1000)} detik.`,
+      );
+      for (let start = 0; start < created.length; start += batchSize) {
+        const batch = created.slice(start, start + batchSize);
+        console.log(
+          `Login batch ${Math.floor(start / batchSize) + 1}/${Math.ceil(created.length / batchSize)}...`,
+        );
+        sessions.push(...(await runLogins(batch)));
+        if (start + batchSize < created.length) {
+          await new Promise((resolve) => setTimeout(resolve, options.loginBatchDelayMs));
         }
-      }),
-    ).then((results) => results.filter((item): item is NonNullable<typeof item> => item !== null));
+      }
+    } else {
+      console.log("Login paralel...");
+      sessions.push(...(await runLogins(created)));
+    }
 
     if (sessions.length === 0) {
       throw new Error("Semua login gagal, load test dihentikan.");
