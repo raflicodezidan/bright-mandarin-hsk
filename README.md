@@ -100,6 +100,7 @@ Dokumen acuan:
 | `NEXT_PUBLIC_SUPABASE_URL` | ya | client & server | URL project Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ya | client & server | anon/publishable key |
 | `SUPABASE_SERVICE_ROLE_KEY` | ya (server) | server actions, route handler, script | **Jangan** pernah diberi prefix `NEXT_PUBLIC_` |
+| `CRON_SECRET` | untuk keepalive | route handler `/api/keepalive` | Token Bearer acak; isi juga di Vercel Production agar cron tidak ditolak |
 | `STUDENT_EMAIL_DOMAIN` | ya | server, script | Domain email sintetis, default `students.brightmandarin.local` |
 | `STORAGE_QUOTA_BYTES` | tidak | server | Kuota penyimpanan untuk kartu dashboard. Default `1073741824` (1 GB, Supabase Free). |
 | `ADMIN_SEED_USERNAME` | untuk `seed:admin` | script | 3–30 karakter: huruf kecil, angka, titik, garis bawah |
@@ -155,6 +156,7 @@ app/admin                 Dashboard, murid, tes, soal, hasil
 app/(exam)/tests/[id]/take Halaman pengerjaan (tanpa shell murid)
 app/(student)/tests       Daftar tes, instruksi, selesai
 app/api/media             Signed URL media (server, no-store)
+app/api/keepalive         Keepalive Supabase untuk Vercel Cron
 components/ui             Komponen dasar sesuai DESIGN.md
 components/admin          Komponen admin
 components/student        Komponen murid
@@ -191,11 +193,31 @@ proxy.ts                  Refresh sesi Supabase (pengganti middleware)
 4. Jalankan migrasi pada project Supabase produksi dan `npm run seed:admin` dengan
    environment produksi (dari mesin lokal, bukan di build Vercel).
 5. Pastikan signup publik tetap mati dan konfirmasi email tetap nonaktif.
+6. Isi `CRON_SECRET` dengan nilai acak di Vercel Production, lalu deploy ulang.
+   `vercel.json` menjadwalkan `GET /api/keepalive` sekali sehari pukul 03:00 UTC
+   (10:00 WIB). Vercel otomatis mengirim
+   `Authorization: Bearer <CRON_SECRET>`; endpoint memakai anon key untuk query
+   ringan ke Supabase. RLS membuat hasil query kosong, tetapi query tetap
+   dieksekusi Postgres dan tercatat sebagai aktivitas database.
+
+   Verifikasi manual setelah deploy:
+
+   ```bash
+   curl -i https://<domain>/api/keepalive \
+     -H "Authorization: Bearer <CRON_SECRET>"
+   ```
+
+   Respons yang benar: `200` dengan body `{"ok":true,...}`. Tanpa header yang
+   benar endpoint mengembalikan `401`, dan jika `CRON_SECRET` belum diisi
+   endpoint mengembalikan `500` (gagal tertutup). Cron hanya berjalan pada
+   deployment Production, bukan Preview.
 
 ## Batasan yang diketahui
 
-- **Supabase Free di-pause setelah ±1 minggu tanpa aktivitas.** Buka dashboard
-  Supabase secara berkala atau upgrade saat dipakai rutin.
+- **Supabase Free di-pause setelah ±1 minggu tanpa aktivitas.** Cron harian
+  `/api/keepalive` mengurangi risiko ini, tetapi bukan jaminan: jadwal Hobby
+  hanya sekali sehari dengan presisi ±59 menit. Project yang sudah paused harus
+  di-resume dari dashboard Supabase; upgrade ke Pro untuk jaminan bebas pause.
 - Perlindungan salin soal bersifat *best effort*: watermark nama murid,
   `user-select: none`, audio tanpa unduh. Screenshot/foto layar tidak bisa dicegah
   (SEC-8).

@@ -104,3 +104,22 @@ tidak dibandingkan karena dipengaruhi throttling Supabase Auth.
 Optimasi ini tidak mengubah model keamanan: kunci jawaban dan skor tetap hanya
 di database, timer tetap memakai `expires_at` server, RLS tetap aktif, dan RPC
 baru memfilter dengan `auth.uid()` serta tidak mengembalikan kolom skor.
+
+## Keepalive Supabase Free
+
+Supabase dapat mem-pause project Free setelah 7 hari aktivitas database rendah.
+`vercel.json` menjadwalkan `GET /api/keepalive` sekali sehari pukul 03:00 UTC
+(10:00 WIB). Endpoint memeriksa `Authorization: Bearer <CRON_SECRET>` lalu
+menjalankan query `tests?select=id&limit=1` memakai anon key. RLS mengembalikan
+hasil kosong, tetapi query tetap sampai ke Postgres sehingga tercatat sebagai
+aktivitas.
+
+Batas platform:
+
+- Vercel Hobby hanya mengizinkan jadwal sekali per hari dengan presisi
+  per jam (±59 menit). Cron hanya berjalan pada deployment Production.
+- Keepalive ini mitigasi, bukan jaminan. Project yang sudah paused tidak bisa
+  dihidupkan oleh cron dan harus di-resume dari dashboard Supabase (masa
+  pemulihan 1 tahun). Supabase Pro adalah satu-satunya jaminan bebas pause.
+- Endpoint gagal tertutup: `500` jika `CRON_SECRET` belum diisi, `401` jika
+  token salah, dan `502` jika Supabase tidak merespons dengan benar.
