@@ -57,7 +57,6 @@ export default async function AdminSettingsPage() {
               fullName: profile.full_name,
               username: profile.username,
               avatarPath: profile.avatar_path,
-              email: profile.email,
               role: staffRole,
               isActive: profile.is_active,
               joinedAt: formatDate(profile.created_at),
@@ -86,13 +85,6 @@ export default async function AdminSettingsPage() {
               <InfoRow label="Nama lengkap">{profile.full_name}</InfoRow>
               <InfoRow label="Username">
                 <span className="font-mono text-xs">@{profile.username}</span>
-              </InfoRow>
-              <InfoRow label="Email notifikasi">
-                {profile.email ? (
-                  <span className="font-mono text-xs">{profile.email}</span>
-                ) : (
-                  <span className="text-xs text-text-muted">Belum diisi</span>
-                )}
               </InfoRow>
               <InfoRow label="Peran">
                 <Badge tone="primary">{roleLabel}</Badge>

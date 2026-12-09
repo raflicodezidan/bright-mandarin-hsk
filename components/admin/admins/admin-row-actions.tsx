@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import {
   resetAdminPasswordAction,
+  setAdminEmailAction,
   toggleAdminActiveAction,
 } from "@/app/admin/admins/actions";
 
@@ -19,6 +20,7 @@ export type AdminRow = {
   id: string;
   fullName: string;
   username: string;
+  email?: string | null;
   isActive: boolean;
 };
 
@@ -30,10 +32,11 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
     top: number;
     left: number;
   } | null>(null);
-  const [dialog, setDialog] = React.useState<"reset" | "toggle" | null>(null);
+  const [dialog, setDialog] = React.useState<"email" | "reset" | "toggle" | null>(null);
   const [pending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
   const [password, setPassword] = React.useState("");
+  const [email, setEmail] = React.useState("");
   const menuRef = React.useRef<HTMLDivElement | null>(null);
   const menuContentRef = React.useRef<HTMLDivElement | null>(null);
   const buttonRef = React.useRef<HTMLButtonElement | null>(null);
@@ -67,7 +70,7 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
     }
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const estimatedHeight = 112;
+    const estimatedHeight = 150;
     const openUp = rect.bottom + estimatedHeight > window.innerHeight;
     setMenuPos({
       top: openUp ? rect.top - estimatedHeight - 4 : rect.bottom + 4,
@@ -80,6 +83,7 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
     setMenuOpen(false);
     setError(null);
     setPassword("");
+    setEmail(admin.email ?? "");
     setDialog(next);
   }
 
@@ -87,6 +91,7 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
     setDialog(null);
     setError(null);
     setPassword("");
+    setEmail("");
   }
 
   function resetPassword(event: React.FormEvent<HTMLFormElement>) {
@@ -102,6 +107,24 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
         return;
       }
       toast("Password admin diperbarui.");
+      closeDialog();
+      router.refresh();
+    });
+  }
+
+  function submitEmail(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await setAdminEmailAction({
+        adminId: admin.id,
+        email,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast("Email notifikasi admin disimpan.");
       closeDialog();
       router.refresh();
     });
@@ -160,6 +183,14 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
                   type="button"
                   role="menuitem"
                   className="px-3 py-2 text-left text-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  onClick={() => openDialog("email")}
+                >
+                  Atur email notifikasi
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="px-3 py-2 text-left text-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                   onClick={() => openDialog("reset")}
                 >
                   Reset password
@@ -177,6 +208,52 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
             )
           : null}
       </div>
+
+      <Dialog
+        open={dialog === "email"}
+        onClose={closeDialog}
+        title={`Atur email ${admin.fullName}?`}
+        description="Laporan hasil tes murid akan dikirim ke email ini setelah murid selesai mengerjakan. Kosongkan bila admin tidak perlu menerima email."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDialog} disabled={pending}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              form={`set-admin-email-${admin.id}`}
+              loading={pending}
+            >
+              Simpan email
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={`set-admin-email-${admin.id}`}
+          onSubmit={submitEmail}
+          className="flex flex-col gap-4"
+        >
+          {error ? <Alert tone="error">{error}</Alert> : null}
+          <Field
+            label="Alamat email"
+            htmlFor={`set-admin-email-input-${admin.id}`}
+            hint="Hanya owner yang dapat mengubah email ini."
+            required={false}
+          >
+            <Input
+              id={`set-admin-email-input-${admin.id}`}
+              type="email"
+              autoComplete="off"
+              placeholder="nama@contoh.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              maxLength={254}
+              disabled={pending}
+            />
+          </Field>
+        </form>
+      </Dialog>
 
       <Dialog
         open={dialog === "reset"}

@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import {
   resetTeacherPasswordAction,
+  setTeacherEmailAction,
   toggleTeacherActiveAction,
 } from "@/app/admin/teachers/actions";
 
@@ -20,10 +21,17 @@ export type TeacherRow = {
   fullName: string;
   username: string;
   avatarPath?: string | null;
+  email?: string | null;
   isActive: boolean;
 };
 
-export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
+export function TeacherRowActions({
+  teacher,
+  canEditEmail = false,
+}: {
+  teacher: TeacherRow;
+  canEditEmail?: boolean;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -31,10 +39,11 @@ export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
     top: number;
     left: number;
   } | null>(null);
-  const [dialog, setDialog] = React.useState<"reset" | "toggle" | null>(null);
+  const [dialog, setDialog] = React.useState<"email" | "reset" | "toggle" | null>(null);
   const [pending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
   const [password, setPassword] = React.useState("");
+  const [email, setEmail] = React.useState("");
   const menuRef = React.useRef<HTMLDivElement | null>(null);
   const menuContentRef = React.useRef<HTMLDivElement | null>(null);
   const buttonRef = React.useRef<HTMLButtonElement | null>(null);
@@ -68,7 +77,7 @@ export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
     }
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const estimatedHeight = 112;
+    const estimatedHeight = canEditEmail ? 150 : 112;
     const openUp = rect.bottom + estimatedHeight > window.innerHeight;
     setMenuPos({
       top: openUp ? rect.top - estimatedHeight - 4 : rect.bottom + 4,
@@ -81,6 +90,7 @@ export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
     setMenuOpen(false);
     setError(null);
     setPassword("");
+    setEmail(teacher.email ?? "");
     setDialog(next);
   }
 
@@ -88,6 +98,7 @@ export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
     setDialog(null);
     setError(null);
     setPassword("");
+    setEmail("");
   }
 
   function resetPassword(event: React.FormEvent<HTMLFormElement>) {
@@ -103,6 +114,24 @@ export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
         return;
       }
       toast("Password guru diperbarui.");
+      closeDialog();
+      router.refresh();
+    });
+  }
+
+  function submitEmail(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    startTransition(async () => {
+      const result = await setTeacherEmailAction({
+        teacherId: teacher.id,
+        email,
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast("Email notifikasi guru disimpan.");
       closeDialog();
       router.refresh();
     });
@@ -157,6 +186,16 @@ export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
                 }}
                 className="z-50 flex flex-col rounded-[2px] border border-border bg-surface py-1"
               >
+                {canEditEmail ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="px-3 py-2 text-left text-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                    onClick={() => openDialog("email")}
+                  >
+                    Atur email notifikasi
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -178,6 +217,52 @@ export function TeacherRowActions({ teacher }: { teacher: TeacherRow }) {
             )
           : null}
       </div>
+
+      <Dialog
+        open={dialog === "email"}
+        onClose={closeDialog}
+        title={`Atur email ${teacher.fullName}?`}
+        description="Laporan hasil tes murid akan dikirim ke email ini setelah murid selesai mengerjakan. Kosongkan bila guru tidak perlu menerima email."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDialog} disabled={pending}>
+              Batal
+            </Button>
+            <Button
+              type="submit"
+              form={`set-teacher-email-${teacher.id}`}
+              loading={pending}
+            >
+              Simpan email
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={`set-teacher-email-${teacher.id}`}
+          onSubmit={submitEmail}
+          className="flex flex-col gap-4"
+        >
+          {error ? <Alert tone="error">{error}</Alert> : null}
+          <Field
+            label="Alamat email"
+            htmlFor={`set-teacher-email-input-${teacher.id}`}
+            hint="Hanya owner yang dapat mengubah email ini."
+            required={false}
+          >
+            <Input
+              id={`set-teacher-email-input-${teacher.id}`}
+              type="email"
+              autoComplete="off"
+              placeholder="nama@contoh.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              maxLength={254}
+              disabled={pending}
+            />
+          </Field>
+        </form>
+      </Dialog>
 
       <Dialog
         open={dialog === "reset"}

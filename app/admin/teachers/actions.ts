@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSessionProfile, isManagerRole } from "@/lib/auth";
+import { getSessionProfile, isManagerRole, isOwnerRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   assignStudentToTeacherSchema,
@@ -11,6 +11,7 @@ import {
   toggleTeacherSchema,
   unassignStudentSchema,
 } from "@/lib/validation/teachers";
+import { profileEmailSchema } from "@/lib/validation/profile";
 
 export type TeacherActionResult<T = undefined> =
   | { ok: true; data: T }
@@ -201,5 +202,46 @@ export async function resetTeacherPasswordAction(input: {
 
   if (updated.error) return { ok: false, error: "Gagal mereset password." };
 
+  return { ok: true, data: undefined };
+}
+
+/**
+ * Email notifikasi laporan hasil tes guru. Hanya owner yang boleh mengubah;
+ * manager/admin lain hanya melihat daftar guru.
+ */
+export async function setTeacherEmailAction(input: {
+  teacherId: string;
+  email: string;
+}): Promise<TeacherActionResult> {
+  const session = await getSessionProfile();
+  if (!session || !isOwnerRole(session.profile.role) || !session.profile.is_active) {
+    return { ok: false, error: "Hanya owner yang dapat mengubah email guru." };
+  }
+
+  const idParsed = teacherIdSchema.safeParse(input);
+  if (!idParsed.success) return { ok: false, error: "Data tidak valid." };
+
+  const emailParsed = profileEmailSchema.safeParse({ email: input.email });
+  if (!emailParsed.success) {
+    return {
+      ok: false,
+      error: emailParsed.error.issues[0]?.message ?? "Email tidak valid.",
+    };
+  }
+
+  const email = emailParsed.data.email
+    ? emailParsed.data.email.toLowerCase()
+    : null;
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("profiles")
+    .update({ email })
+    .eq("id", idParsed.data.teacherId)
+    .eq("role", "teacher");
+
+  if (error) return { ok: false, error: "Gagal menyimpan email guru." };
+
+  revalidateTeacherPages(idParsed.data.teacherId);
   return { ok: true, data: undefined };
 }

@@ -305,6 +305,6 @@ Berlaku setelah migration `0021_owner_admin_teacher_scope.sql` diterapkan.
 - Setelah attempt berstatus `submitted` atau `expired`, server membuat PDF berisi ringkasan, rincian jawaban murid, dan kunci jawaban.
 - PDF dikirim ke seluruh owner/admin aktif dan guru yang membina murid tersebut melalui Gmail SMTP.
 - Penerima disimpan di `result_email_outbox` dengan status `pending`/`sending`/`sent`/`failed`; pengiriman ulang dilakukan oleh cron `/api/keepalive`.
-- Email tujuan diambil dari `profiles.email` yang diisi lewat halaman Pengaturan. Owner memakai `OWNER_EMAIL` sebagai fallback.
+- Email tujuan diambil dari `profiles.email`. Hanya owner yang dapat mengubahnya: untuk guru lewat menu "Atur email notifikasi" di halaman Guru, untuk admin lewat menu yang sama di halaman Admin (kolom kosong = tidak menerima email). Email owner memakai fallback `OWNER_EMAIL`.
 - Variabel baru: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `OWNER_EMAIL`.
 

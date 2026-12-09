@@ -18,7 +18,7 @@ import { AssignStudentDialog } from "@/components/admin/teachers/assign-student-
 import { TeacherRowActions } from "@/components/admin/teachers/teacher-row-actions";
 import { UnassignStudentButton } from "@/components/admin/teachers/unassign-student-button";
 import { createClient } from "@/lib/supabase/server";
-import { requireManager } from "@/lib/auth";
+import { isOwnerRole, requireManager } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
 
@@ -40,13 +40,14 @@ export default async function TeacherDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireManager();
+  const profile = await requireManager();
+  const canEditEmail = isOwnerRole(profile.role);
   const { id } = await params;
   const supabase = await createClient();
 
   const teacherResult = await supabase
     .from("profiles")
-    .select("id, full_name, username, is_active, avatar_path")
+    .select("id, full_name, username, is_active, avatar_path, email")
     .eq("id", id)
     .eq("role", "teacher")
     .maybeSingle();
@@ -218,16 +219,18 @@ export default async function TeacherDetailPage({
     <>
       <PageHeader
         title={teacher.full_name}
-        description={`@${teacher.username} · ${rows.length} murid diampu`}
+        description={`@${teacher.username} · ${rows.length} murid diampu${teacher.email ? ` · ${teacher.email}` : ""}`}
         avatar={<UserAvatar name={teacher.full_name} avatarPath={teacher.avatar_path} size="lg" />}
         actions={
           <>
             <TeacherRowActions
+              canEditEmail={canEditEmail}
               teacher={{
                 id: teacher.id,
                 fullName: teacher.full_name,
                 username: teacher.username,
                 avatarPath: teacher.avatar_path,
+                email: teacher.email,
                 isActive: teacher.is_active,
               }}
             />

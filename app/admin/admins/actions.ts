@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSessionProfile, isOwnerRole } from "@/lib/auth";
+import { profileEmailSchema } from "@/lib/validation/profile";
 import {
   adminIdSchema,
   createAdminAccountSchema,
@@ -150,6 +151,44 @@ export async function resetAdminPasswordAction(input: {
   });
 
   if (updated.error) return { ok: false, error: "Gagal mereset password." };
+
+  revalidateAdminPages();
+  return { ok: true, data: undefined };
+}
+
+/**
+ * Email notifikasi laporan hasil tes admin. Hanya owner yang boleh mengubah.
+ */
+export async function setAdminEmailAction(input: {
+  adminId: string;
+  email: string;
+}): Promise<AdminAccountActionResult> {
+  const denied = await guardOwner();
+  if (denied) return denied;
+
+  const idParsed = adminIdSchema.safeParse(input);
+  if (!idParsed.success) return { ok: false, error: "Data tidak valid." };
+
+  const emailParsed = profileEmailSchema.safeParse({ email: input.email });
+  if (!emailParsed.success) {
+    return {
+      ok: false,
+      error: emailParsed.error.issues[0]?.message ?? "Email tidak valid.",
+    };
+  }
+
+  const email = emailParsed.data.email
+    ? emailParsed.data.email.toLowerCase()
+    : null;
+
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("profiles")
+    .update({ email })
+    .eq("id", idParsed.data.adminId)
+    .eq("role", "admin");
+
+  if (error) return { ok: false, error: "Gagal menyimpan email admin." };
 
   revalidateAdminPages();
   return { ok: true, data: undefined };

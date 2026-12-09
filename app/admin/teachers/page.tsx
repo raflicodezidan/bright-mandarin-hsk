@@ -15,14 +15,15 @@ import {
 import { CreateTeacherDialog } from "@/components/admin/teachers/create-teacher-dialog";
 import { TeacherRowActions } from "@/components/admin/teachers/teacher-row-actions";
 import { createClient } from "@/lib/supabase/server";
-import { requireManager } from "@/lib/auth";
+import { isOwnerRole, requireManager } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
 
 export const metadata = { title: "Guru" };
 
 export default async function TeachersPage() {
-  await requireManager();
+  const profile = await requireManager();
+  const canEditEmail = isOwnerRole(profile.role);
   const supabase = await createClient();
 
   const [kpiResult, studentsResult, assignmentsResult, teacherProfilesResult] = await Promise.all([
@@ -38,12 +39,15 @@ export default async function TeachersPage() {
       .is("ended_at", null),
     supabase
       .from("profiles")
-      .select("id, avatar_path")
+      .select("id, avatar_path, email")
       .eq("role", "teacher"),
   ]);
 
   const teacherAvatarMap = new Map(
     (teacherProfilesResult.data ?? []).map((p) => [p.id, p.avatar_path]),
+  );
+  const teacherEmailMap = new Map(
+    (teacherProfilesResult.data ?? []).map((p) => [p.id, p.email]),
   );
 
   const teachers = kpiResult.data ?? [];
@@ -142,12 +146,19 @@ export default async function TeachersPage() {
                         avatarPath={teacherAvatarMap.get(teacher.teacher_id) ?? null}
                         size="sm"
                       />
-                      <Link
-                        href={`/admin/teachers/${teacher.teacher_id}`}
-                        className="font-medium hover:text-primary hover:underline"
-                      >
-                        {teacher.full_name}
-                      </Link>
+                      <div className="flex min-w-0 flex-col">
+                        <Link
+                          href={`/admin/teachers/${teacher.teacher_id}`}
+                          className="font-medium hover:text-primary hover:underline"
+                        >
+                          {teacher.full_name}
+                        </Link>
+                        {teacherEmailMap.get(teacher.teacher_id) ? (
+                          <span className="truncate font-mono text-xs text-text-muted">
+                            {teacherEmailMap.get(teacher.teacher_id)}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </TableCell>
                   <TableCell className="text-left font-mono text-xs tabular text-text-muted">
@@ -183,10 +194,12 @@ export default async function TeachersPage() {
                   </TableCell>
                   <TableCell>
                     <TeacherRowActions
+                      canEditEmail={canEditEmail}
                       teacher={{
                         id: teacher.teacher_id,
                         fullName: teacher.full_name,
                         username: teacher.username,
+                        email: teacherEmailMap.get(teacher.teacher_id) ?? null,
                         isActive: teacher.is_active,
                       }}
                     />

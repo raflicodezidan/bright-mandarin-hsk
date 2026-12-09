@@ -104,6 +104,7 @@ export default async function AdminsPage() {
                       id: admin.id,
                       fullName: admin.full_name,
                       username: admin.username,
+                      email: admin.email,
                       isActive: admin.is_active,
                     }}
                   />
