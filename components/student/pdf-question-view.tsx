@@ -29,7 +29,7 @@ type Config = {
   choices?: { label: string; text: string }[];
   leftItems?: { id: string; text: string }[];
   rightItems?: { id: string; text: string }[];
-  tokens?: { id: string; text: string }[];
+  tokens?: { id: string; text: string; translation?: string }[];
   overlays?: PdfOverlay[];
 };
 

@@ -99,6 +99,12 @@ const matchingItemSchema = z.object({
   text: z.string().trim().min(1).max(300),
 });
 
+const rearrangeTokenSchema = z.object({
+  id: z.string().min(1).max(40),
+  text: z.string().trim().min(1).max(300),
+  translation: z.string().trim().max(4000).optional(),
+});
+
 const hanziChoiceSchema = z.object({
   label: z.string().regex(/^[A-Fa-f]$/),
   text: z.string().trim().min(1).max(2000),
@@ -151,7 +157,7 @@ export const interactiveQuestionSchema = z.discriminatedUnion("type", [
       .default(1)
       .optional(),
     config: z.object({
-      tokens: z.array(matchingItemSchema).min(2).max(30),
+      tokens: z.array(rearrangeTokenSchema).min(2).max(30),
     }),
     answerKey: z.object({ order: z.array(z.string().min(1).max(40)).min(2).max(30) }),
   }),
@@ -281,7 +287,7 @@ export const pdfRearrangeQuestionSchema = z.object({
   testId: z.string().uuid(),
   section: questionSectionSchema,
   prompt: z.string().trim().min(1).max(4000),
-  tokens: z.array(matchingItemSchema).min(2).max(30),
+  tokens: z.array(rearrangeTokenSchema).min(2).max(30),
   order: z.array(z.string().min(1).max(40)).min(2).max(30),
   overlays: z.array(pdfOverlaySchema).max(1).default([]),
 });

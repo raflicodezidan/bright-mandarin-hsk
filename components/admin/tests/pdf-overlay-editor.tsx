@@ -41,7 +41,7 @@ type BlankDraft = {
   correctLabel: string;
   overlay: PdfOverlay | null;
 };
-type ItemDraft = { id: string; text: string };
+type ItemDraft = { id: string; text: string; translation?: string };
 
 const CHOICE_LABELS = ["A", "B", "C", "D", "E"] as const;
 const BLANK_LABELS = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
@@ -498,7 +498,7 @@ export function PdfOverlayEditor({
 
   function addToken() {
     if (tokens.length >= 30) return;
-    setTokens((current) => [...current, { id: uid("token"), text: "" }]);
+    setTokens((current) => [...current, { id: uid("token"), text: "", translation: "" }]);
   }
 
   function moveToken(index: number, direction: -1 | 1) {
@@ -1341,6 +1341,17 @@ export function PdfOverlayEditor({
                         lang="zh-Hans"
                         aria-label={`Potongan ${index + 1}`}
                         maxLength={300}
+                        disabled={disabled || pending}
+                      />
+                      <Input
+                        value={token.translation ?? ""}
+                        onChange={(event) =>
+                          setTokens((current) =>
+                            current.map((row) => (row.id === token.id ? { ...row, translation: event.target.value } : row)),
+                          )
+                        }
+                        className="max-w-40 text-sm normal-case"
+                        aria-label={`Terjemahan potongan ${index + 1}`}
                         disabled={disabled || pending}
                       />
                       <Button

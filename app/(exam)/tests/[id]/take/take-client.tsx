@@ -122,7 +122,7 @@ function InteractiveQuestionView({
     leftItems?: { id: string; text: string }[];
     rightItems?: { id: string; text: string }[];
     choices?: { label: string; text: string }[];
-    tokens?: { id: string; text: string }[];
+    tokens?: { id: string; text: string; translation?: string }[];
   };
 
   // ── Matching state ──────────────────────────────────────────────────────

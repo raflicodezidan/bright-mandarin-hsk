@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { shuffleForSeed } from "@/lib/shuffle";
 import { cn } from "@/lib/utils";
 
-export type RearrangeToken = { id: string; text: string };
+export type RearrangeToken = { id: string; text: string; translation?: string };
 
 type DragState = {
   tokenId: string;
@@ -280,10 +280,15 @@ export function RearrangeAnswer({
                 {String(index + 1).padStart(2, "0")}
               </span>
               {token ? (
-                <>
+                <span className="flex flex-col items-center">
                   <span className="truncate font-cjk text-base" lang="zh-Hans">
                     {token.text}
                   </span>
+                  {token.translation ? (
+                    <span className="max-w-full truncate text-[10px] text-text-muted" lang="en">
+                      {token.translation}
+                    </span>
+                  ) : null}
                   {!disabled ? (
                     <X
                       size={10}
@@ -292,7 +297,7 @@ export function RearrangeAnswer({
                       className="absolute right-1 top-1 opacity-40"
                     />
                   ) : null}
-                </>
+                </span>
               ) : null}
             </button>
           );
@@ -366,7 +371,16 @@ export function RearrangeAnswer({
                     aria-hidden="true"
                     className="text-text-muted"
                   />
-                  {token.text}
+                  <span className="flex flex-col items-center">
+                    <span className="font-cjk text-sm" lang="zh-Hans">
+                      {token.text}
+                    </span>
+                    {token.translation ? (
+                      <span className="max-w-full truncate text-[10px] text-text-muted" lang="en">
+                        {token.translation}
+                      </span>
+                    ) : null}
+                  </span>
                 </button>
               );
             })

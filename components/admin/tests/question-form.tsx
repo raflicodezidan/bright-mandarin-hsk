@@ -115,9 +115,9 @@ export function QuestionForm({
     const key = initial?.interactionAnswer as { correctLabel?: string } | undefined;
     return key?.correctLabel ?? "A";
   });
-  const [tokens, setTokens] = React.useState<{ id: string; text: string }[]>(() => {
-    const config = initial?.interactionConfig as { tokens?: { id: string; text: string }[] } | undefined;
-    return config?.tokens ?? [{ id: "token-1", text: "" }, { id: "token-2", text: "" }];
+  const [tokens, setTokens] = React.useState<{ id: string; text: string; translation?: string }[]>(() => {
+    const config = initial?.interactionConfig as { tokens?: { id: string; text: string; translation?: string }[] } | undefined;
+    return config?.tokens ?? [{ id: "token-1", text: "", translation: "" }, { id: "token-2", text: "", translation: "" }];
   });
   const [tokenOrder, setTokenOrder] = React.useState<string[]>(() => {
     const key = initial?.interactionAnswer as { order?: string[] } | undefined;
@@ -422,8 +422,8 @@ export function QuestionForm({
         ) : questionType === "rearrange_sentence" ? (
           <div className="flex flex-col gap-3">
             <Alert tone="info">Masukkan setiap potongan kalimat, lalu seret ke urutan yang benar. Urutan ini menjadi kunci yang dinilai server.</Alert>
-            <div className="flex flex-col gap-2">{tokens.map((token, index) => <div key={token.id} draggable={!textOnly} onDragStart={(event) => event.dataTransfer.setData("text/plain", token.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { if (textOnly) return; event.preventDefault(); const dragged = event.dataTransfer.getData("text/plain"); setTokens((items) => { const from = items.findIndex((item) => item.id === dragged); const to = items.findIndex((item) => item.id === token.id); if (from < 0 || to < 0) return items; const next = [...items]; const [moved] = next.splice(from, 1); next.splice(to, 0, moved); setTokenOrder(next.map((item) => item.id)); return next; }); }} className="flex cursor-grab items-center gap-2 border border-border p-2"><span className="font-mono text-xs text-text-muted">{index + 1}</span><Input className="font-cjk" lang="zh-Hans" value={token.text} disabled={pending || textOnly} onChange={(event) => setTokens(tokens.map((row) => row.id === token.id ? { ...row, text: event.target.value } : row))} aria-label={`Potongan kalimat ${index + 1}`} /><span aria-hidden="true" className="text-text-muted">⠿</span></div>)}</div>
-            {!textOnly && tokens.length < 30 ? <Button type="button" size="sm" variant="secondary" onClick={() => { const next = [...tokens, { id: `token-${crypto.randomUUID()}`, text: "" }]; setTokens(next); setTokenOrder(next.map((item) => item.id)); }}>Tambah potongan</Button> : null}
+            <div className="flex flex-col gap-2">{tokens.map((token, index) => <div key={token.id} draggable={!textOnly} onDragStart={(event) => event.dataTransfer.setData("text/plain", token.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { if (textOnly) return; event.preventDefault(); const dragged = event.dataTransfer.getData("text/plain"); setTokens((items) => { const from = items.findIndex((item) => item.id === dragged); const to = items.findIndex((item) => item.id === token.id); if (from < 0 || to < 0) return items; const next = [...items]; const [moved] = next.splice(from, 1); next.splice(to, 0, moved); setTokenOrder(next.map((item) => item.id)); return next; }); }} className="flex cursor-grab items-center gap-2 border border-border p-2"><span className="font-mono text-xs text-text-muted">{index + 1}</span><Input className="font-cjk" lang="zh-Hans" value={token.text} disabled={pending || textOnly} onChange={(event) => setTokens(tokens.map((row) => row.id === token.id ? { ...row, text: event.target.value } : row))} aria-label={`Potongan kalimat ${index + 1}`} /><Input className="max-w-40 text-sm normal-case" value={token.translation ?? ""} onChange={(event) => setTokens(tokens.map((row) => row.id === token.id ? { ...row, translation: event.target.value } : row))} aria-label={`Terjemahan potongan kalimat ${index + 1}`} disabled={pending || textOnly} /><span aria-hidden="true" className="text-text-muted">⠿</span></div>)}</div>
+            {!textOnly && tokens.length < 30 ? <Button type="button" size="sm" variant="secondary" onClick={() => { const next = [...tokens, { id: `token-${crypto.randomUUID()}`, text: "", translation: "" }]; setTokens(next); setTokenOrder(next.map((item) => item.id)); }}>Tambah potongan</Button> : null}
           </div>
         ) : (
         <>
