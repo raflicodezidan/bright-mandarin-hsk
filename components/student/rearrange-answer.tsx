@@ -260,7 +260,7 @@ export function RearrangeAnswer({
               aria-label={
                 token
                   ? `Kotak ${index + 1}: ${token.text}. Tekan untuk mengembalikan kata.`
-                  : `Kotak ${index + 1} kosong`
+                  : `Kotak ${index + 1}: ${tokens[index]?.translation ?? tokens[index]?.text ?? ""}`
               }
               className={cn(
                 "relative flex h-12 min-w-0 items-center justify-center rounded-[3px] border px-2 pt-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
@@ -280,25 +280,21 @@ export function RearrangeAnswer({
                 {String(index + 1).padStart(2, "0")}
               </span>
               {token ? (
-                <span className="flex flex-col items-center">
-                  {token.translation ? (
-                    <span className="max-w-full truncate text-sm font-medium text-primary" lang="en">
-                      {token.translation}
-                    </span>
-                  ) : (
-                    <span className="truncate font-cjk text-base" lang="zh-Hans">
-                      {token.text}
-                    </span>
-                  )}
-                  {!disabled ? (
-                    <X
-                      size={10}
-                      strokeWidth={2.5}
-                      aria-hidden="true"
-                      className="absolute right-1 top-1 opacity-40"
-                    />
-                  ) : null}
+                <span className="truncate font-cjk text-base" lang="zh-Hans">
+                  {token.text}
                 </span>
+              ) : (
+                <span className="max-w-full truncate text-center text-sm text-text-muted" lang="en">
+                  {tokens[index]?.translation ?? tokens[index]?.text ?? ""}
+                </span>
+              )}
+              {token && !disabled ? (
+                <X
+                  size={10}
+                  strokeWidth={2.5}
+                  aria-hidden="true"
+                  className="absolute right-1 top-1 opacity-40"
+                />
               ) : null}
             </button>
           );
@@ -372,16 +368,8 @@ export function RearrangeAnswer({
                     aria-hidden="true"
                     className="text-text-muted"
                   />
-                  <span className="flex flex-col items-center">
-                    {token.translation ? (
-                      <span className="max-w-full truncate text-sm font-medium text-primary" lang="en">
-                        {token.translation}
-                      </span>
-                    ) : (
-                      <span className="font-cjk text-sm" lang="zh-Hans">
-                        {token.text}
-                      </span>
-                    )}
+                  <span className="font-cjk text-sm" lang="zh-Hans">
+                    {token.text}
                   </span>
                 </button>
               );
