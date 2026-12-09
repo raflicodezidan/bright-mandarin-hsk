@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Menu,
   Settings,
+  ShieldCheck,
   Users,
   X,
 } from "lucide-react";
@@ -71,6 +72,13 @@ const NAV_ITEMS: {
     icon: GraduationCap,
     exact: false,
     roles: ["owner", "admin"],
+  },
+  {
+    href: "/admin/admins",
+    label: "Admin",
+    icon: ShieldCheck,
+    exact: false,
+    roles: ["owner"],
   },
   {
     href: "/admin/monitoring",
