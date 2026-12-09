@@ -283,3 +283,28 @@ Fitur multi-guru memiliki UI, Server Actions, RLS dan migration `0006_multi_teac
 - File kunci DOCX Reading hanya memuat nomor 1–15, sementara halaman kunci PDF mencakup bagian lanjutan sampai nomor 30 dan teks hasil ekstraksi tidak konsisten untuk nomor 6–10.
 - Listening answer PDF berisi kunci 1–15, tetapi file audio sumber belum dilampirkan.
 - Jangan mengimpor atau mempublikasikan tes contoh dengan kunci yang belum dikonfirmasi. PDF asli mencampur soal dan halaman kunci; halaman kunci hanya untuk admin dan tidak boleh tampil pada sesi murid.
+
+---
+
+## 14. Pemisahan wewenang owner, admin, guru, dan murid
+
+Berlaku setelah migration `0021_owner_admin_teacher_scope.sql` diterapkan.
+
+| Role | Bisa | Tidak bisa |
+|---|---|---|
+| `owner` | Menulis/mengubah/menghapus soal, kunci, media soal, PDF tes, duplikat tes, dan materi; mengelola tes, penugasan, pengguna, hasil | - |
+| `admin` | Mengelola tes, penugasan, pengguna, hasil, dan melihat soal | Mengubah/menghapus soal, media soal, PDF tes, duplikat tes, atau materi |
+| `teacher` | Membuka tes yang ditugaskan, membuka materi, melihat hasil murid binaannya | Membuat/mengubah tes atau soal, mengunggah materi |
+| `student` | Mengerjakan tes yang tersedia | Melihat skor, kunci, atau materi |
+
+- Helper RLS: `is_manager()` = owner atau admin; `is_owner()` = owner saja. Semua penulisan soal/media/tes memakai `is_owner()`.
+- Materi berupa PDF, disimpan di bucket privat `materials`, dan hanya dibuka staf melalui route internal `/api/materials/[id]` (tanpa tautan unduhan langsung).
+
+### Email laporan hasil tes
+
+- Setelah attempt berstatus `submitted` atau `expired`, server membuat PDF berisi ringkasan, rincian jawaban murid, dan kunci jawaban.
+- PDF dikirim ke seluruh owner/admin aktif dan guru yang membina murid tersebut melalui Gmail SMTP.
+- Penerima disimpan di `result_email_outbox` dengan status `pending`/`sending`/`sent`/`failed`; pengiriman ulang dilakukan oleh cron `/api/keepalive`.
+- Email tujuan diambil dari `profiles.email` yang diisi lewat halaman Pengaturan. Owner memakai `OWNER_EMAIL` sebagai fallback.
+- Variabel baru: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `OWNER_EMAIL`.
+

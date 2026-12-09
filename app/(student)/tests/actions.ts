@@ -1,9 +1,11 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
 import { getSessionProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { databaseErrorMessage } from "@/lib/errors";
+import { processResultEmails } from "@/lib/result-email";
 import type { Json } from "@/lib/supabase/database.types";
 
 export type StudentActionResult<T = undefined> =
@@ -154,5 +156,10 @@ export async function submitAttemptAction(
     };
   }
 
-  return { ok: true, data: { status: data[0].status } };
+  const status = data[0].status;
+  if (status === "submitted" || status === "expired") {
+    after(() => processResultEmails(attemptId));
+  }
+
+  return { ok: true, data: { status } };
 }

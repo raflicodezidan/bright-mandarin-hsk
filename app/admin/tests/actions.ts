@@ -3,7 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { getSessionProfile, isOwnerRole, isStaffRole } from "@/lib/auth";
+import { getSessionProfile, isManagerRole, isOwnerRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -40,9 +40,13 @@ export type TestActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-async function guardStaff(): Promise<{ ok: false; error: string } | null> {
+async function guardManager(): Promise<{ ok: false; error: string } | null> {
   const session = await getSessionProfile();
-  if (!session || !isStaffRole(session.profile.role) || !session.profile.is_active) {
+  if (
+    !session ||
+    !isManagerRole(session.profile.role) ||
+    !session.profile.is_active
+  ) {
     return { ok: false, error: "Akses ditolak." };
   }
   return null;
@@ -65,7 +69,7 @@ function errorMessage(error: { message: string } | null, fallback: string): stri
 export async function createTestAction(
   input: unknown,
 ): Promise<TestActionResult<{ id: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = testSchema.safeParse(input);
@@ -106,7 +110,7 @@ export async function updateTestAction(input: {
   description: string;
   durationMinutes: number;
 }): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardManager();
   if (denied) return denied;
 
   if (typeof input.testId !== "string") {
@@ -121,21 +125,14 @@ export async function updateTestAction(input: {
     };
   }
 
-  const session = await getSessionProfile();
   const supabase = await createClient();
   const { data: test } = await supabase
     .from("tests")
-    .select("created_by")
+    .select("id")
     .eq("id", input.testId)
     .maybeSingle();
 
   if (!test) return { ok: false, error: "Tes tidak ditemukan." };
-  if (
-    !session ||
-    (!isOwnerRole(session.profile.role) && test.created_by !== session.profile.id)
-  ) {
-    return { ok: false, error: "Hanya pemilik tes yang dapat mengubah tes ini." };
-  }
 
   const { error } = await supabase
     .from("tests")
@@ -159,27 +156,20 @@ export async function updateTestAction(input: {
 export async function setTestStatusAction(
   input: unknown,
 ): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = testStatusSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Data tidak valid." };
 
-  const session = await getSessionProfile();
   const supabase = await createClient();
   const { data: test } = await supabase
     .from("tests")
-    .select("created_by")
+    .select("id")
     .eq("id", parsed.data.testId)
     .maybeSingle();
 
   if (!test) return { ok: false, error: "Tes tidak ditemukan." };
-  if (
-    !session ||
-    (!isOwnerRole(session.profile.role) && test.created_by !== session.profile.id)
-  ) {
-    return { ok: false, error: "Hanya pemilik tes yang dapat mengubah status." };
-  }
 
   const { error } = await supabase
     .from("tests")
@@ -198,7 +188,7 @@ export async function setTestStatusAction(
 export async function saveQuestionAction(
   formData: FormData,
 ): Promise<TestActionResult<{ questionId: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const testId = String(formData.get("testId") ?? "");
@@ -219,23 +209,14 @@ export async function saveQuestionAction(
   }
 
   const supabase = await createClient();
-  const session = await getSessionProfile();
   const { data: accessibleTest } = await supabase
     .from("tests")
-    .select("created_by")
+    .select("id")
     .eq("id", testId)
     .maybeSingle();
 
   if (!accessibleTest) {
     return { ok: false, error: "Tes tidak ditemukan." };
-  }
-
-  if (
-    !session ||
-    (!isOwnerRole(session.profile.role) &&
-      accessibleTest.created_by !== session.profile.id)
-  ) {
-    return { ok: false, error: "Hanya pemilik tes yang dapat mengubah soal." };
   }
 
   let options: unknown;
@@ -341,7 +322,7 @@ export async function saveQuestionAction(
 }
 
 export async function saveInteractiveQuestionAction(input: unknown): Promise<TestActionResult<{ questionId: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid().nullable().optional() }).safeParse(input);
   if (!envelope.success) return { ok: false, error: "Tes atau soal tidak valid." };
@@ -350,14 +331,10 @@ export async function saveInteractiveQuestionAction(input: unknown): Promise<Tes
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Data soal tidak valid." };
   }
 
-  const session = await getSessionProfile();
   const supabase = await createClient();
-  const { data: test } = await supabase.from("tests").select("created_by").eq("id", envelope.data.testId).maybeSingle();
+  const { data: test } = await supabase.from("tests").select("id").eq("id", envelope.data.testId).maybeSingle();
   if (!test) {
     return { ok: false, error: "Tes tidak ditemukan." };
-  }
-  if (!session || (!isOwnerRole(session.profile.role) && test.created_by !== session.profile.id)) {
-    return { ok: false, error: "Hanya pemilik tes yang dapat mengubah soal." };
   }
 
   const { data, error } = await supabase.rpc("save_interactive_question", {
@@ -378,7 +355,7 @@ export async function saveInteractiveQuestionAction(input: unknown): Promise<Tes
 }
 
 export async function updateInteractiveQuestionAction(input: unknown): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = interactiveQuestionSchema.safeParse(input);
   const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid() }).safeParse(input);
@@ -390,16 +367,15 @@ export async function updateInteractiveQuestionAction(input: unknown): Promise<T
 }
 
 export async function updateInteractiveQuestionTextOnlyAction(input: unknown): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = interactiveQuestionSchema.safeParse(input);
   const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid() }).safeParse(input);
   if (!parsed.success || !envelope.success) return { ok: false, error: "Data soal tidak valid." };
 
   const supabase = await createClient();
-  const session = await getSessionProfile();
-  const { data: test } = await supabase.from("tests").select("created_by").eq("id", envelope.data.testId).maybeSingle();
-  if (!test || !session || (!isOwnerRole(session.profile.role) && test.created_by !== session.profile.id)) return { ok: false, error: "Akses ditolak." };
+  const { data: test } = await supabase.from("tests").select("id").eq("id", envelope.data.testId).maybeSingle();
+  if (!test) return { ok: false, error: "Tes tidak ditemukan." };
   const { data: question } = await supabase.from("questions").select("question_type, interaction_config").eq("id", envelope.data.questionId).eq("test_id", envelope.data.testId).maybeSingle();
   const { data: key } = await supabase.from("interactive_answer_keys").select("answer").eq("question_id", envelope.data.questionId).maybeSingle();
   if (!question || !key || question.question_type !== parsed.data.type) return { ok: false, error: "Tipe soal terkunci setelah ada pengerjaan." };
@@ -418,17 +394,16 @@ export async function updateInteractiveQuestionTextOnlyAction(input: unknown): P
 }
 
 export async function saveInteractiveQuestionTextOnlyAction(input: unknown): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = interactiveQuestionSchema.safeParse(input);
   const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid() }).safeParse(input);
   if (!parsed.success || !envelope.success) return { ok: false, error: "Data soal tidak valid." };
 
   const supabase = await createClient();
-  const session = await getSessionProfile();
-  const { data: accessible } = await supabase.from("tests").select("created_by").eq("id", envelope.data.testId).maybeSingle();
-  if (!accessible || !session || (!isOwnerRole(session.profile.role) && accessible.created_by !== session.profile.id)) {
-    return { ok: false, error: "Akses ditolak." };
+  const { data: accessible } = await supabase.from("tests").select("id").eq("id", envelope.data.testId).maybeSingle();
+  if (!accessible) {
+    return { ok: false, error: "Tes tidak ditemukan." };
   }
   const { data: existing } = await supabase.from("questions").select("question_type, interaction_config").eq("id", envelope.data.questionId).eq("test_id", envelope.data.testId).maybeSingle();
   if (!existing || existing.question_type !== parsed.data.type) return { ok: false, error: "Tipe soal terkunci setelah ada pengerjaan." };
@@ -453,7 +428,7 @@ export async function saveImportedQuestionAction(input: {
   options: { label: string; text: string; imageDataUrl?: string | null; imagePath?: string | null }[];
   correctLabel?: string;
 }): Promise<TestActionResult<{ questionId: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const parsedTestId = z.string().uuid().safeParse(input.testId);
@@ -528,7 +503,7 @@ export async function saveImportedQuestionAction(input: {
 export async function saveImportedInteractiveQuestionAction(
   input: unknown,
 ): Promise<TestActionResult<{ questionId: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const parsed = importedInteractiveQuestionSchema.safeParse(input);
@@ -577,7 +552,7 @@ export async function saveImportedInteractiveQuestionAction(
 export async function updateQuestionTextAction(
   formData: FormData,
 ): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   let options: unknown;
@@ -622,7 +597,7 @@ export async function updateQuestionTextAction(
 }
 
 export async function updateQuestionInteractionAction(input: unknown): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = questionInteractionUpdateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Data soal tidak valid." };
@@ -634,7 +609,7 @@ export async function moveQuestionAction(
   questionId: string,
   direction: -1 | 1,
 ): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const supabase = await createClient();
@@ -662,7 +637,7 @@ export async function moveQuestionAction(
 export async function deleteQuestionAction(
   questionId: string,
 ): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const supabase = await createClient();
@@ -692,28 +667,21 @@ export async function deleteQuestionAction(
 export async function deleteTestAction(
   testId: string,
 ): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardManager();
   if (denied) return denied;
 
   if (!/^[0-9a-f-]{36}$/.test(testId)) {
     return { ok: false, error: "Tes tidak valid." };
   }
 
-  const session = await getSessionProfile();
   const supabase = await createClient();
   const { data: test } = await supabase
     .from("tests")
-    .select("id, title, created_by")
+    .select("id, title")
     .eq("id", testId)
     .maybeSingle();
 
   if (!test) return { ok: false, error: "Tes tidak ditemukan." };
-  if (
-    !session ||
-    (!isOwnerRole(session.profile.role) && test.created_by !== session.profile.id)
-  ) {
-    return { ok: false, error: "Hanya pemilik tes yang dapat menghapus tes ini." };
-  }
 
   const { count: attemptCount } = await supabase
     .from("attempts")
@@ -766,7 +734,7 @@ export async function deleteTestAction(
 export async function duplicateTestAction(
   testId: string,
 ): Promise<TestActionResult<{ id: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   if (!/^[0-9a-f-]{36}$/.test(testId)) {
@@ -776,24 +744,12 @@ export async function duplicateTestAction(
   const accessClient = await createClient();
   const { data: accessibleTest } = await accessClient
     .from("tests")
-    .select("created_by")
+    .select("id")
     .eq("id", testId)
     .maybeSingle();
 
   if (!accessibleTest) {
     return { ok: false, error: "Tes tidak ditemukan." };
-  }
-
-  const session = await getSessionProfile();
-  if (
-    !session ||
-    (!isOwnerRole(session.profile.role) &&
-      accessibleTest.created_by !== session.profile.id)
-  ) {
-    return {
-      ok: false,
-      error: "Hanya pemilik tes yang dapat menduplikat tes ini.",
-    };
   }
 
   const admin = createAdminClient();
@@ -860,7 +816,7 @@ export async function duplicateTestAction(
 export async function setTestAssignmentsAction(
   input: unknown,
 ): Promise<TestActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = setTestAssignmentsSchema.safeParse(input);
@@ -917,7 +873,7 @@ async function testHasAttempts(
 export async function createMediaUploadUrlAction(
   input: unknown,
 ): Promise<TestActionResult<{ path: string; token: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = mediaUploadTargetSchema.safeParse(input);
   if (!parsed.success) {
@@ -959,7 +915,7 @@ export async function setListeningAudioAction(
   testId: string,
   path: string,
 ): Promise<TestActionResult<{ path: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsedId = z.string().uuid().safeParse(testId);
   const parsedPath = z.string().regex(/^audio\/[0-9a-f-]{36}\.mp3$/i).safeParse(path);
@@ -998,7 +954,7 @@ export async function setListeningAudioAction(
 export async function removeListeningAudioAction(
   testId: string,
 ): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsedId = z.string().uuid().safeParse(testId);
   if (!parsedId.success) return { ok: false, error: "Tes tidak valid." };
@@ -1022,18 +978,13 @@ export async function removeListeningAudioAction(
 }
 
 async function managedTest(testId: string) {
-  const session = await getSessionProfile();
-  if (!session) return { ok: false as const, error: "Akses ditolak." };
   const supabase = await createClient();
   const { data: test } = await supabase
     .from("tests")
-    .select("id, created_by, pdf_path, student_pdf_path, listening_audio_path")
+    .select("id, pdf_path, student_pdf_path, listening_audio_path")
     .eq("id", testId)
     .maybeSingle();
   if (!test) return { ok: false as const, error: "Tes tidak ditemukan." };
-  if (!isOwnerRole(session.profile.role) && test.created_by !== session.profile.id) {
-    return { ok: false as const, error: "Hanya pemilik tes yang dapat mengubah PDF dan soal." };
-  }
   return { ok: true as const, supabase, test };
 }
 
@@ -1053,7 +1004,7 @@ export async function setTestPdfAction(
   kind: PdfKind,
   path: string,
 ): Promise<TestActionResult<{ path: string; url: string | null }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsedId = z.string().uuid().safeParse(testId);
   if (!parsedId.success || (kind !== "teacher" && kind !== "student")) {
@@ -1105,7 +1056,7 @@ export async function removeTestPdfAction(
   testId: string,
   kind: PdfKind,
 ): Promise<TestActionResult> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsedId = z.string().uuid().safeParse(testId);
   if (!parsedId.success || (kind !== "teacher" && kind !== "student")) {
@@ -1140,7 +1091,7 @@ async function ensureTeacherPdf(
 export async function savePdfChoiceQuestionAction(
   input: unknown,
 ): Promise<TestActionResult<{ questionId: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = pdfChoiceQuestionSchema.safeParse(input);
   if (!parsed.success) {
@@ -1234,7 +1185,7 @@ export async function savePdfChoiceQuestionAction(
 export async function savePdfBlankQuestionsAction(
   input: unknown,
 ): Promise<TestActionResult<{ questionIds: string[] }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = pdfBlankQuestionSchema.safeParse(input);
   if (!parsed.success) {
@@ -1301,7 +1252,7 @@ export async function savePdfBlankQuestionsAction(
 export async function savePdfMatchingQuestionAction(
   input: unknown,
 ): Promise<TestActionResult<{ questionId: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = pdfMatchingQuestionSchema.safeParse(input);
   if (!parsed.success) {
@@ -1367,7 +1318,7 @@ export async function savePdfMatchingQuestionAction(
 export async function savePdfRearrangeQuestionAction(
   input: unknown,
 ): Promise<TestActionResult<{ questionId: string }>> {
-  const denied = await guardStaff();
+  const denied = await guardOwner();
   if (denied) return denied;
   const parsed = pdfRearrangeQuestionSchema.safeParse(input);
   if (!parsed.success) {

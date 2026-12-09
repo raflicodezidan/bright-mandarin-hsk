@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import { ResetAttemptButton } from "@/components/admin/results/reset-attempt-button";
 import { createClient } from "@/lib/supabase/server";
-import { isOwnerRole, requireStaff } from "@/lib/auth";
+import { isManagerRole, requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import {
   attemptDurationMinutes,
@@ -44,7 +44,7 @@ export default async function ResultsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const profile = await requireStaff();
-  const isOwner = isOwnerRole(profile.role);
+  const isManager = isManagerRole(profile.role);
   const raw = await searchParams;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(raw)) {
@@ -159,7 +159,7 @@ export default async function ResultsPage({
       <PageHeader
         title="Hasil"
         description={
-          isOwner
+          isManager
             ? "Semua pengerjaan tes murid dari seluruh guru."
             : "Pengerjaan tes murid yang Anda ampu."
         }
@@ -300,7 +300,7 @@ export default async function ResultsPage({
                 <TableRow>
                   <TableHead className="w-12">No</TableHead>
                   <TableHead className="w-[14%] min-w-[140px]">Murid</TableHead>
-                  {isOwner ? (
+                  {isManager ? (
                     <TableHead className="w-[12%]">Guru</TableHead>
                   ) : null}
                   <TableHead className="w-[18%]">Tes</TableHead>
@@ -340,7 +340,7 @@ export default async function ResultsPage({
                           {attempt.profiles?.full_name ?? "-"}
                         </Link>
                       </TableCell>
-                      {isOwner ? (
+                      {isManager ? (
                         <TableCell className="text-text-muted">
                           {teacherId
                             ? teacherNames.get(teacherId) ?? "-"

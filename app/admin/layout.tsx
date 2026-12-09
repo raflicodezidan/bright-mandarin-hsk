@@ -10,7 +10,12 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const profile = await requireStaff();
-  const role = profile.role === "teacher" ? "teacher" : "owner";
+  const role =
+    profile.role === "teacher"
+      ? "teacher"
+      : profile.role === "admin"
+        ? "admin"
+        : "owner";
 
   return (
     <ToastProvider>

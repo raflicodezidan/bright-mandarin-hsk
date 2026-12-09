@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSessionProfile, isOwnerRole } from "@/lib/auth";
+import { getSessionProfile, isManagerRole } from "@/lib/auth";
 import {
   createStudentSchema,
   resetStudentPasswordSchema,
@@ -15,11 +15,11 @@ export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-async function guardOwner(): Promise<{ ok: false; error: string } | null> {
+async function guardManager(): Promise<{ ok: false; error: string } | null> {
   const session = await getSessionProfile();
   if (
     !session ||
-    !isOwnerRole(session.profile.role) ||
+    !isManagerRole(session.profile.role) ||
     !session.profile.is_active
   ) {
     return { ok: false, error: "Akses ditolak." };
@@ -38,7 +38,7 @@ export async function createStudentAction(input: {
   username: string;
   password: string;
 }): Promise<ActionResult<{ username: string; password: string }>> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = createStudentSchema.safeParse(input);
@@ -100,7 +100,7 @@ export async function updateStudentNameAction(input: {
   studentId: string;
   fullName: string;
 }): Promise<ActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = updateStudentSchema.safeParse(input);
@@ -125,7 +125,7 @@ export async function resetStudentPasswordAction(input: {
   studentId: string;
   password: string;
 }): Promise<ActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = resetStudentPasswordSchema.safeParse(input);
@@ -159,7 +159,7 @@ export async function toggleStudentActiveAction(input: {
   studentId: string;
   isActive: boolean;
 }): Promise<ActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = toggleStudentSchema.safeParse(input);
@@ -181,7 +181,7 @@ export async function toggleStudentActiveAction(input: {
 export async function deleteStudentAction(input: {
   studentId: string;
 }): Promise<ActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = studentIdSchema.safeParse(input);
@@ -220,10 +220,10 @@ export async function updateStudentAvatarAction(
     return { ok: false, error: "Akses ditolak." };
   }
 
-  const isOwner = isOwnerRole(session.profile.role);
+  const isManager = isManagerRole(session.profile.role);
   const admin = createAdminClient();
 
-  if (!isOwner) {
+  if (!isManager) {
     if (session.profile.role !== "teacher") {
       return { ok: false, error: "Hanya Owner dan Guru yang dapat mengubah foto murid." };
     }
@@ -291,10 +291,10 @@ export async function removeStudentAvatarAction(
     return { ok: false, error: "Akses ditolak." };
   }
 
-  const isOwner = isOwnerRole(session.profile.role);
+  const isManager = isManagerRole(session.profile.role);
   const admin = createAdminClient();
 
-  if (!isOwner) {
+  if (!isManager) {
     if (session.profile.role !== "teacher") {
       return { ok: false, error: "Akses ditolak." };
     }

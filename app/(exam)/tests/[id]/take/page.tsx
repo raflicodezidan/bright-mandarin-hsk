@@ -1,7 +1,9 @@
 import { notFound, redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireStudent } from "@/lib/auth";
+import { processResultEmails } from "@/lib/result-email";
 import { TakeClient } from "./take-client";
 import type { Database, Json } from "@/lib/supabase/database.types";
 
@@ -101,6 +103,7 @@ export default async function TakePage({
 
   if (new Date(paper.attempt_expires_at).getTime() <= serverNow.getTime()) {
     await supabase.rpc("submit_attempt", { p_attempt_id: paper.attempt_id });
+    after(() => processResultEmails(paper.attempt_id));
     redirect(`/tests/${id}/done`);
   }
 

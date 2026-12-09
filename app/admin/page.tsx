@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { createClient } from "@/lib/supabase/server";
-import { isOwnerRole, requireStaff } from "@/lib/auth";
+import { isManagerRole, requireStaff } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { getStorageUsage } from "@/lib/storage-usage";
 import { percentage, todayWibRange } from "@/lib/attempts";
@@ -23,7 +23,7 @@ export const metadata = { title: "Dashboard" };
 
 export default async function AdminDashboardPage() {
   const profile = await requireStaff();
-  const isOwner = isOwnerRole(profile.role);
+  const isManager = isManagerRole(profile.role);
   const supabase = await createClient();
   const today = todayWibRange();
 
@@ -57,12 +57,12 @@ export default async function AdminDashboardPage() {
         )
         .order("started_at", { ascending: false })
         .limit(10),
-      isOwner ? getStorageUsage() : Promise.resolve(null),
+      isManager ? getStorageUsage() : Promise.resolve(null),
     ]);
 
   const rows = latest.data ?? [];
 
-  const teacherKpis = isOwner
+  const teacherKpis = isManager
     ? await supabase.rpc("owner_teacher_kpis")
     : null;
   const activeTeachers = (teacherKpis?.data ?? []).filter(
@@ -82,7 +82,7 @@ export default async function AdminDashboardPage() {
       <PageHeader
         title="Dashboard"
         description={
-          isOwner
+          isManager
             ? "Ringkasan kegiatan tes dan kinerja seluruh guru."
             : "Ringkasan kegiatan tes murid yang Anda ampu."
         }
@@ -90,7 +90,7 @@ export default async function AdminDashboardPage() {
 
       <div className="flex flex-col gap-8">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {isOwner ? (
+          {isManager ? (
             <StatCard
               label="Murid aktif"
               value={students.count ?? 0}
@@ -103,7 +103,7 @@ export default async function AdminDashboardPage() {
               tone="success"
             />
           )}
-          {isOwner ? (
+          {isManager ? (
             <StatCard
               label="Guru aktif"
               value={activeTeachers.length}
@@ -128,7 +128,7 @@ export default async function AdminDashboardPage() {
           />
         </div>
 
-        {isOwner ? (
+        {isManager ? (
           <section className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -221,7 +221,7 @@ export default async function AdminDashboardPage() {
           </section>
         ) : null}
 
-        {isOwner && storage ? (
+        {isManager && storage ? (
           <section className="flex flex-col gap-4">
             <h2 className="text-lg font-semibold text-text">Penyimpanan</h2>
             <StorageCard

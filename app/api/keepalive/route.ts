@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { retryPendingResultEmails } from "@/lib/result-email";
 
 // Cron harus selalu dijalankan, bukan di-cache saat build.
 export const dynamic = "force-dynamic";
@@ -82,7 +83,18 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return json({ ok: true, checkedAt: new Date().toISOString() }, 200);
+    // Kesempatan kedua untuk email hasil yang sempat gagal (mis. SMTP down).
+    let emails: Awaited<ReturnType<typeof retryPendingResultEmails>> | null = null;
+    try {
+      emails = await retryPendingResultEmails();
+    } catch (error) {
+      console.error("[keepalive] retry email gagal", error);
+    }
+
+    return json(
+      { ok: true, checkedAt: new Date().toISOString(), emails },
+      200,
+    );
   } catch {
     return json(
       { ok: false, error: "Supabase tidak dapat dihubungi." },

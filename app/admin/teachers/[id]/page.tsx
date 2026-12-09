@@ -18,7 +18,7 @@ import { AssignStudentDialog } from "@/components/admin/teachers/assign-student-
 import { TeacherRowActions } from "@/components/admin/teachers/teacher-row-actions";
 import { UnassignStudentButton } from "@/components/admin/teachers/unassign-student-button";
 import { createClient } from "@/lib/supabase/server";
-import { requireOwner } from "@/lib/auth";
+import { requireManager } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
 
@@ -40,7 +40,7 @@ export default async function TeacherDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireOwner();
+  await requireManager();
   const { id } = await params;
   const supabase = await createClient();
 

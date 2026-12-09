@@ -16,7 +16,7 @@ import {
 } from "@/components/admin/tests/question-list";
 import { createClient } from "@/lib/supabase/server";
 import { signMedia } from "@/lib/storage";
-import { isOwnerRole, requireStaff } from "@/lib/auth";
+import { isManagerRole, isOwnerRole, requireStaff } from "@/lib/auth";
 import { TestStatusBadge } from "@/components/ui/badge";
 import { formatDuration } from "@/lib/format";
 
@@ -29,6 +29,7 @@ export default async function TestDetailPage({
 }) {
   const profile = await requireStaff();
   const isOwner = isOwnerRole(profile.role);
+  const isManager = isManagerRole(profile.role);
   const { id } = await params;
   const supabase = await createClient();
 
@@ -50,7 +51,7 @@ export default async function TestDetailPage({
   const test = testResult.data;
   if (!test) notFound();
 
-  const canManage = isOwner || test.created_by === profile.id;
+  const canManage = isManager;
   const questions = questionsResult.data ?? [];
   const attemptCount = attemptsResult.count ?? 0;
   const hasAttempts = attemptCount > 0;
@@ -65,7 +66,7 @@ export default async function TestDetailPage({
     isActive: boolean;
   }[] = [];
   let assignedTeacherIds: string[] = [];
-  if (isOwner) {
+  if (isManager) {
     const [teachersResult, assignmentsResult] = await Promise.all([
       supabase
         .from("profiles")
@@ -139,9 +140,9 @@ export default async function TestDetailPage({
 
         {!canManage ? (
           <Alert tone="warning" title="Akses lihat saja">
-            Tes ini ditugaskan kepada Anda. Anda dapat melihat soal dan hasil
-            murid, tetapi perubahan tes dan soal hanya dapat dilakukan pemilik
-            tes.
+            Tes ini ditugaskan kepada Anda. Anda dapat melihat soal, membuka
+            materi, dan melihat hasil murid, tetapi pembuatan dan perubahan soal
+            hanya dapat dilakukan owner.
           </Alert>
         ) : hasAttempts ? (
           <Alert tone="warning" title="Pengeditan setelah pengerjaan">
@@ -203,10 +204,10 @@ export default async function TestDetailPage({
           </Card>
         ) : null}
 
-        {isOwner ? (
+        {isManager ? (
           <Card
             title="Penugasan guru"
-            description="Atur guru yang dapat mengelola dan memberikan tes ini."
+            description="Atur guru yang dapat melihat dan memberikan tes ini."
           >
             <TestAssignmentsCard
               testId={test.id}
@@ -216,7 +217,7 @@ export default async function TestDetailPage({
           </Card>
         ) : null}
 
-        {canManage ? (
+        {isOwner ? (
           <>
             <PdfQuestionImporter testId={test.id} disabled={hasAttempts} />
             <PdfOverlayEditor
@@ -237,8 +238,7 @@ export default async function TestDetailPage({
               <h2 className="text-lg font-semibold text-text">Listening</h2>
               <Badge tone="neutral">{listening.length} soal</Badge>
             </div>
-            {canManage ? (
-              <LinkButton
+            {isOwner ? ( <LinkButton
                 href={`/admin/tests/${test.id}/questions/new?section=listening`}
                 size="sm"
                 variant="secondary"
@@ -254,7 +254,7 @@ export default async function TestDetailPage({
           <QuestionList
             testId={test.id}
             items={listening}
-            locked={!canManage}
+            locked={!isOwner}
             textOnly={hasAttempts}
           />
         </section>
@@ -265,8 +265,7 @@ export default async function TestDetailPage({
               <h2 className="text-lg font-semibold text-text">Reading</h2>
               <Badge tone="neutral">{reading.length} soal</Badge>
             </div>
-            {canManage ? (
-              <LinkButton
+            {isOwner ? ( <LinkButton
                 href={`/admin/tests/${test.id}/questions/new?section=reading`}
                 size="sm"
                 variant="secondary"
@@ -282,7 +281,7 @@ export default async function TestDetailPage({
           <QuestionList
             testId={test.id}
             items={reading}
-            locked={!canManage}
+            locked={!isOwner}
             textOnly={hasAttempts}
           />
         </section>

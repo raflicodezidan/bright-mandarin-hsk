@@ -1,4 +1,4 @@
-import { requireOwner } from "@/lib/auth";
+import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
@@ -54,7 +54,7 @@ export type TeacherMonitorData = {
 };
 
 export default async function OwnerMonitoringPage() {
-  await requireOwner();
+  await requireManager();
   const supabase = await createClient();
 
   const MAX_MONITORING_ATTEMPTS = 10000;

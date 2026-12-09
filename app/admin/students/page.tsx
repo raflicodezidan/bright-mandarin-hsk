@@ -17,7 +17,7 @@ import { CreateStudentDialog } from "@/components/admin/students/create-student-
 import { StudentRowActions } from "@/components/admin/students/student-row-actions";
 import { StudentTeacherAssignment } from "@/components/admin/students/student-teacher-assignment";
 import { createClient } from "@/lib/supabase/server";
-import { isOwnerRole, requireStaff } from "@/lib/auth";
+import { isManagerRole, requireStaff } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { sanitizeSearchTerm } from "@/lib/search-term";
@@ -40,7 +40,7 @@ export default async function StudentsPage({
   searchParams: SearchParams;
 }) {
   const profile = await requireStaff();
-  const isOwner = isOwnerRole(profile.role);
+  const isManager = isManagerRole(profile.role);
   const params = await searchParams;
   const q = sanitizeSearchTerm(params.q);
   const status =
@@ -48,7 +48,7 @@ export default async function StudentsPage({
       ? params.status
       : "all";
   const teacherFilter =
-    isOwner && params.teacher && /^[0-9a-f-]{36}$/.test(params.teacher)
+    isManager && params.teacher && /^[0-9a-f-]{36}$/.test(params.teacher)
       ? params.teacher
       : "";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
@@ -56,7 +56,7 @@ export default async function StudentsPage({
   const supabase = await createClient();
 
   const [teachersResult, assignmentsResult] = await Promise.all([
-    isOwner
+    isManager
       ? supabase
           .from("profiles")
           .select("id, full_name, is_active")
@@ -76,7 +76,7 @@ export default async function StudentsPage({
       teacher.full_name,
     ]),
   );
-  if (!isOwner) teacherNames.set(profile.id, profile.full_name);
+  if (!isManager) teacherNames.set(profile.id, profile.full_name);
 
   const assignments = assignmentsResult.data ?? [];
   const teacherByStudent = new Map(
@@ -126,11 +126,11 @@ export default async function StudentsPage({
       <PageHeader
         title="Murid"
         description={
-          isOwner
+          isManager
             ? "Kelola akun murid dan guru yang mengampu."
             : "Daftar murid yang Anda ampu."
         }
-        actions={isOwner ? <CreateStudentDialog /> : undefined}
+        actions={isManager ? <CreateStudentDialog /> : undefined}
       />
 
       <div className="flex flex-col gap-4">
@@ -159,7 +159,7 @@ export default async function StudentsPage({
               <option value="inactive">Nonaktif</option>
             </Select>
           </div>
-          {isOwner ? (
+          {isManager ? (
             <div className="w-full sm:w-52">
               <label htmlFor="teacher" className="sr-only">
                 Guru
@@ -204,7 +204,7 @@ export default async function StudentsPage({
             description={
               q || status !== "all" || teacherFilter
                 ? "Ubah kata kunci atau filter."
-                : isOwner
+                : isManager
                   ? "Tambahkan murid pertama untuk mulai."
                   : "Owner belum menugaskan murid kepada Anda."
             }
@@ -220,7 +220,7 @@ export default async function StudentsPage({
                   <TableHead className="w-[24%] text-left">Guru</TableHead>
                   <TableHead className="w-[12%] text-center">Status</TableHead>
                   <TableHead className="w-[14%] text-center">Dibuat</TableHead>
-                  {isOwner ? (
+                  {isManager ? (
                     <TableHead className="w-16 text-center">Aksi</TableHead>
                   ) : null}
                 </TableRow>
@@ -247,7 +247,7 @@ export default async function StudentsPage({
                         {student.username}
                       </TableCell>
                       <TableCell className="text-left text-xs">
-                        {isOwner ? (
+                        {isManager ? (
                           <StudentTeacherAssignment
                             studentId={student.id}
                             studentName={student.full_name}
@@ -273,7 +273,7 @@ export default async function StudentsPage({
                       <TableCell className="whitespace-nowrap font-mono text-xs tabular text-text-muted">
                         {formatDate(student.created_at)}
                       </TableCell>
-                      {isOwner ? (
+                      {isManager ? (
                         <TableCell className="text-right">
                           <StudentRowActions
                             student={{

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  BookOpen,
   ClipboardList,
   FileText,
   GraduationCap,
@@ -54,6 +55,13 @@ const NAV_ITEMS: {
     href: "/admin/tests",
     label: "Tes",
     icon: FileText,
+    exact: false,
+    roles: ["owner", "admin", "teacher"],
+  },
+  {
+    href: "/admin/materials",
+    label: "Materi",
+    icon: BookOpen,
     exact: false,
     roles: ["owner", "admin", "teacher"],
   },
@@ -183,7 +191,8 @@ export function AdminShell({
     isActive(pathname, href, exact),
   );
   const pageTitle = currentPage?.label ?? "Tes";
-  const roleLabel = role === "teacher" ? "Guru" : "Owner";
+  const roleLabel =
+    role === "teacher" ? "Guru" : role === "admin" ? "Admin" : "Owner";
 
   const sidebarContent = (
     <>

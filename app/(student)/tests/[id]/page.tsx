@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { ArrowLeft } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
@@ -7,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireStudent } from "@/lib/auth";
 import { formatDuration } from "@/lib/format";
 import { isPast } from "@/lib/date";
+import { processResultEmails } from "@/lib/result-email";
 import { StartTestButton } from "./start-test-button";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -64,9 +66,11 @@ export default async function TestInstructionsPage({
       redirect(`/tests/${id}/take`);
     }
     // Attempt sudah lewat waktu: finalisasi attempt milik murid ini saja.
+    const attemptId = summary.attempt_id;
     await supabase.rpc("submit_attempt", {
-      p_attempt_id: summary.attempt_id,
+      p_attempt_id: attemptId,
     });
+    after(() => processResultEmails(attemptId));
   }
   if (summary.attempt_status) {
     redirect(`/tests/${id}/done`);

@@ -1,9 +1,11 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { ArrowLeft } from "lucide-react";
 import { LinkButton } from "@/components/ui/link-button";
 import { createClient } from "@/lib/supabase/server";
 import { requireStudent } from "@/lib/auth";
 import { isPast } from "@/lib/date";
+import { processResultEmails } from "@/lib/result-email";
 
 export const metadata = { title: "Selesai" };
 
@@ -26,12 +28,17 @@ export default async function DonePage({
     redirect("/tests");
   }
 
+  const attemptId = attempt.data.id;
+
   if (attempt.data.status === "in_progress") {
     if (!isPast(attempt.data.expires_at)) {
       redirect(`/tests/${id}/take`);
     }
-    await supabase.rpc("submit_attempt", { p_attempt_id: attempt.data.id });
+    await supabase.rpc("submit_attempt", { p_attempt_id: attemptId });
   }
+
+  // Idempotent: menyusul pengiriman yang sempat gagal/terlewat setelah submit.
+  after(() => processResultEmails(attemptId));
 
   return (
     <div className="flex flex-col gap-6">

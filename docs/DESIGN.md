@@ -208,3 +208,10 @@ Semua komponen ada di `components/ui/`, bertipe ketat, dan punya state lengkap: 
 - [ ] Fokus keyboard terlihat di semua kontrol
 - [ ] Teks Indonesia, sesuai aturan copy
 - [ ] Murid: tidak ada skor, persentase, atau kunci jawaban di UI
+
+## 9. Penampil materi PDF
+
+- Materi dibuka di dalam aplikasi memakai penampil PDF yang sudah ada (`PdfPageCanvas`), dengan navigasi halaman sebelumnya/berikutnya.
+- Tidak ada tombol unduh, tautan berkas langsung, atau URL bertanda tangan yang dapat dibagikan. PDF dialirkan route internal yang memeriksa sesi staf.
+- Bingkai penampil memakai border tipis, latar netral, radius maksimal 6px, tanpa bayangan atau gradient.
+

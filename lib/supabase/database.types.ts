@@ -22,6 +22,7 @@ export type Database = {
           role: Database["public"]["Enums"]["user_role"];
           is_active: boolean;
           avatar_path: string | null;
+          email: string | null;
           created_at: string;
         };
         Insert: {
@@ -31,6 +32,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["user_role"];
           is_active?: boolean;
           avatar_path?: string | null;
+          email?: string | null;
           created_at?: string;
         };
         Update: {
@@ -40,6 +42,7 @@ export type Database = {
           role?: Database["public"]["Enums"]["user_role"];
           is_active?: boolean;
           avatar_path?: string | null;
+          email?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -401,6 +404,103 @@ export type Database = {
           },
         ];
       };
+      materials: {
+        Row: {
+          id: string;
+          title: string;
+          description: string;
+          level: number | null;
+          storage_path: string;
+          file_name: string;
+          file_size: number;
+          uploaded_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          description?: string;
+          level?: number | null;
+          storage_path: string;
+          file_name: string;
+          file_size?: number;
+          uploaded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          title?: string;
+          description?: string;
+          level?: number | null;
+          storage_path?: string;
+          file_name?: string;
+          file_size?: number;
+          uploaded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "materials_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      result_email_outbox: {
+        Row: {
+          id: string;
+          attempt_id: string;
+          recipient_role: string;
+          recipient_email: string;
+          recipient_name: string;
+          status: string;
+          attempts: number;
+          last_error: string | null;
+          sent_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          attempt_id: string;
+          recipient_role: string;
+          recipient_email: string;
+          recipient_name?: string;
+          status?: string;
+          attempts?: number;
+          last_error?: string | null;
+          sent_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          attempt_id?: string;
+          recipient_role?: string;
+          recipient_email?: string;
+          recipient_name?: string;
+          status?: string;
+          attempts?: number;
+          last_error?: string | null;
+          sent_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "result_email_outbox_attempt_id_fkey";
+            columns: ["attempt_id"];
+            isOneToOne: false;
+            referencedRelation: "attempts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       student_attempt_status: {
@@ -421,6 +521,10 @@ export type Database = {
         Returns: boolean;
       };
       is_owner: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      is_manager: {
         Args: Record<string, never>;
         Returns: boolean;
       };

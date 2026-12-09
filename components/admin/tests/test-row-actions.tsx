@@ -22,9 +22,11 @@ export type TestRow = {
 export function TestRowActions({
   test,
   canManage,
+  canDuplicate,
 }: {
   test: TestRow;
   canManage: boolean;
+  canDuplicate: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -141,15 +143,17 @@ export function TestRowActions({
                 }}
                 className="z-50 flex flex-col rounded-[2px] border border-border bg-surface py-1"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={pending}
-                  className="px-3 py-2 text-left text-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary disabled:opacity-50"
-                  onClick={duplicate}
-                >
-                  Duplikat
-                </button>
+                {canDuplicate ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={pending}
+                    className="px-3 py-2 text-left text-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary disabled:opacity-50"
+                    onClick={duplicate}
+                  >
+                    Duplikat
+                  </button>
+                ) : null}
                 <Link
                   role="menuitem"
                   href={`/admin/tests/${test.id}`}

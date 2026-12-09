@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 import { TestRowActions } from "@/components/admin/tests/test-row-actions";
 import { createClient } from "@/lib/supabase/server";
-import { isOwnerRole, requireStaff } from "@/lib/auth";
+import { isManagerRole, isOwnerRole, requireStaff } from "@/lib/auth";
 import { formatDuration } from "@/lib/format";
 import Link from "next/link";
 
@@ -20,6 +20,7 @@ export const metadata = { title: "Tes" };
 
 export default async function AdminTestsPage() {
   const profile = await requireStaff();
+  const isManager = isManagerRole(profile.role);
   const isOwner = isOwnerRole(profile.role);
   const supabase = await createClient();
 
@@ -45,7 +46,7 @@ export default async function AdminTestsPage() {
   let creatorNames = new Map<string, string>([
     [profile.id, profile.full_name],
   ]);
-  if (isOwner) {
+  if (isManager) {
     const creatorsResult = await supabase
       .from("profiles")
       .select("id, full_name")
@@ -65,11 +66,15 @@ export default async function AdminTestsPage() {
       <PageHeader
         title="Tes"
         description={
-          isOwner
+          isManager
             ? "Buat, tugaskan, dan kelola seluruh tes HSK."
-            : "Tes milik Anda dan tes yang ditugaskan kepada Anda."
+            : "Tes yang ditugaskan kepada Anda."
         }
-        actions={<LinkButton href="/admin/tests/new">Buat tes</LinkButton>}
+        actions={
+          isManager ? (
+            <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
+          ) : undefined
+        }
       />
 
       {testsResult.error ? (
@@ -81,11 +86,15 @@ export default async function AdminTestsPage() {
         <EmptyState
           title="Belum ada tes"
           description={
-            isOwner
+            isManager
               ? "Buat tes pertama untuk mulai menambahkan soal."
-              : "Buat tes sendiri atau tunggu owner menugaskan tes kepada Anda."
+              : "Tunggu owner menugaskan tes kepada Anda."
           }
-          action={<LinkButton href="/admin/tests/new">Buat tes</LinkButton>}
+          action={
+            isManager ? (
+              <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
+            ) : undefined
+          }
         />
       ) : (
         <Table>
@@ -95,7 +104,7 @@ export default async function AdminTestsPage() {
               <TableHead className="w-[26%] min-w-[160px] text-left">
                 Judul
               </TableHead>
-              {isOwner ? (
+              {isManager ? (
                 <TableHead className="w-[14%] text-left">Pemilik</TableHead>
               ) : null}
               <TableHead numeric className="w-[8%]">
@@ -128,7 +137,7 @@ export default async function AdminTestsPage() {
                     {test.title}
                   </Link>
                 </TableCell>
-                {isOwner ? (
+                {isManager ? (
                   <TableCell className="text-left text-text-muted">
                     {test.created_by
                       ? creatorNames.get(test.created_by) ?? "-"
@@ -151,7 +160,8 @@ export default async function AdminTestsPage() {
                       title: test.title,
                       hasAttempts: (attemptCounts.get(test.id) ?? 0) > 0,
                     }}
-                    canManage={isOwner || test.created_by === profile.id}
+                    canManage={isManager}
+                    canDuplicate={isOwner}
                   />
                 </TableCell>
               </TableRow>

@@ -15,14 +15,14 @@ import {
 import { CreateTeacherDialog } from "@/components/admin/teachers/create-teacher-dialog";
 import { TeacherRowActions } from "@/components/admin/teachers/teacher-row-actions";
 import { createClient } from "@/lib/supabase/server";
-import { requireOwner } from "@/lib/auth";
+import { requireManager } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { UserAvatar } from "@/components/ui/user-avatar";
 
 export const metadata = { title: "Guru" };
 
 export default async function TeachersPage() {
-  await requireOwner();
+  await requireManager();
   const supabase = await createClient();
 
   const [kpiResult, studentsResult, assignmentsResult, teacherProfilesResult] = await Promise.all([

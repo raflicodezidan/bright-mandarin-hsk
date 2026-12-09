@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { ReloadBar } from "@/components/student/reload-bar";
 import {
   TestActions,
@@ -7,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireStudent } from "@/lib/auth";
 import { formatDuration, formatTime } from "@/lib/format";
 import { isPast } from "@/lib/date";
+import { processResultEmails } from "@/lib/result-email";
 import type { Database } from "@/lib/supabase/database.types";
 
 export const metadata = { title: "Tes" };
@@ -93,7 +95,13 @@ export default async function StudentTestsPage() {
     );
     results.forEach((result, index) => {
       const status = result.data?.[0]?.status;
-      if (status) expired[index].attempt_status = status;
+      if (status) {
+        expired[index].attempt_status = status;
+        if (status === "submitted" || status === "expired") {
+          const attemptId = expired[index].attempt_id;
+          after(() => processResultEmails(attemptId));
+        }
+      }
     });
   }
 

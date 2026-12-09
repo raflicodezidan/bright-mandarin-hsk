@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSessionProfile, isOwnerRole } from "@/lib/auth";
+import { getSessionProfile, isManagerRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   assignStudentToTeacherSchema,
@@ -16,9 +16,9 @@ export type TeacherActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-async function guardOwner(): Promise<{ ok: false; error: string } | null> {
+async function guardManager(): Promise<{ ok: false; error: string } | null> {
   const session = await getSessionProfile();
-  if (!session || !isOwnerRole(session.profile.role) || !session.profile.is_active) {
+  if (!session || !isManagerRole(session.profile.role) || !session.profile.is_active) {
     return { ok: false, error: "Akses ditolak." };
   }
   return null;
@@ -43,7 +43,7 @@ export async function createTeacherAction(input: {
   username: string;
   password: string;
 }): Promise<TeacherActionResult<{ username: string; password: string }>> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = createTeacherSchema.safeParse(input);
@@ -105,7 +105,7 @@ export async function assignStudentAction(input: {
   teacherId: string;
   studentId: string;
 }): Promise<TeacherActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = assignStudentToTeacherSchema.safeParse(input);
@@ -128,7 +128,7 @@ export async function assignStudentAction(input: {
 export async function unassignStudentAction(input: {
   studentId: string;
 }): Promise<TeacherActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = unassignStudentSchema.safeParse(input);
@@ -151,7 +151,7 @@ export async function toggleTeacherActiveAction(input: {
   teacherId: string;
   isActive: boolean;
 }): Promise<TeacherActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = toggleTeacherSchema.safeParse(input);
@@ -174,7 +174,7 @@ export async function resetTeacherPasswordAction(input: {
   teacherId: string;
   password: string;
 }): Promise<TeacherActionResult> {
-  const denied = await guardOwner();
+  const denied = await guardManager();
   if (denied) return denied;
 
   const parsed = teacherIdSchema.safeParse(input);

@@ -3,9 +3,9 @@ import { randomUUID } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { revalidateTag, revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { STORAGE_BUCKET } from "@/lib/storage-constants";
+import { MATERIALS_BUCKET, STORAGE_BUCKET } from "@/lib/storage-constants";
 
-export { STORAGE_BUCKET };
+export { MATERIALS_BUCKET, STORAGE_BUCKET };
 export const STORAGE_USAGE_TAG = "storage-usage";
 export const STORAGE_FILES_TAG = "storage-files";
 
@@ -188,6 +188,32 @@ export async function mediaObjectExists(path: string): Promise<boolean> {
   } catch (error) {
     console.error("[storage] gagal memeriksa media", error);
     return false;
+  }
+}
+
+export async function signMaterial(
+  path: string | null,
+  expiresIn = 3600,
+): Promise<string | null> {
+  if (!path) return null;
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin.storage
+      .from(MATERIALS_BUCKET)
+      .createSignedUrl(path, expiresIn);
+    return data?.signedUrl ?? null;
+  } catch (error) {
+    console.error("[storage] gagal menandatangani materi", error);
+    return null;
+  }
+}
+
+export async function removeMaterialFile(path: string): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    await admin.storage.from(MATERIALS_BUCKET).remove([path]);
+  } catch (error) {
+    console.error("[storage] gagal menghapus materi", error);
   }
 }
 
