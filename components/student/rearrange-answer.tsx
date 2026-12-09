@@ -281,14 +281,15 @@ export function RearrangeAnswer({
               </span>
               {token ? (
                 <span className="flex flex-col items-center">
-                  <span className="truncate font-cjk text-base" lang="zh-Hans">
-                    {token.text}
-                  </span>
                   {token.translation ? (
-                    <span className="max-w-full truncate text-[10px] text-text-muted" lang="en">
+                    <span className="max-w-full truncate text-sm font-medium text-primary" lang="en">
                       {token.translation}
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className="truncate font-cjk text-base" lang="zh-Hans">
+                      {token.text}
+                    </span>
+                  )}
                   {!disabled ? (
                     <X
                       size={10}
@@ -372,14 +373,15 @@ export function RearrangeAnswer({
                     className="text-text-muted"
                   />
                   <span className="flex flex-col items-center">
-                    <span className="font-cjk text-sm" lang="zh-Hans">
-                      {token.text}
-                    </span>
                     {token.translation ? (
-                      <span className="max-w-full truncate text-[10px] text-text-muted" lang="en">
+                      <span className="max-w-full truncate text-sm font-medium text-primary" lang="en">
                         {token.translation}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="font-cjk text-sm" lang="zh-Hans">
+                        {token.text}
+                      </span>
+                    )}
                   </span>
                 </button>
               );
