@@ -233,6 +233,7 @@ export default async function ResultDetailPage({
                   choices?: { label: string; text: string }[];
                   leftItems?: { id: string; text: string }[];
                   rightItems?: { id: string; text: string }[];
+                  tokens?: { id: string; text: string }[];
                 };
                 const key = question.interactive_answer_keys?.answer as Record<string, unknown> | undefined;
                 const choiceText = (label: unknown) =>
@@ -241,6 +242,10 @@ export default async function ResultDetailPage({
                   config.leftItems?.find((item) => item.id === id)?.text ?? String(id ?? "");
                 const rightText = (id: unknown) =>
                   config.rightItems?.find((item) => item.id === id)?.text ?? String(id ?? "");
+                const tokenText = (id: unknown) =>
+                  config.tokens?.find((token) => token.id === id)?.text ?? String(id ?? "");
+                const answerOrder = (answer?.payload?.order as string[] | undefined) ?? [];
+                const keyOrder = (key?.order as string[] | undefined) ?? [];
                 const matchesPayload = (left: unknown, right: unknown) => {
                   if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) return false;
                   const a = left as Record<string, unknown>;
@@ -253,7 +258,7 @@ export default async function ResultDetailPage({
                   : question.question_type === "hanzi_blank"
                     ? answer?.payload?.selectedLabel === key?.correctLabel
                     : question.question_type === "rearrange_sentence"
-                      ? JSON.stringify(answer?.payload?.order ?? []) === JSON.stringify(key?.order ?? [])
+                      ? JSON.stringify(answerOrder) === JSON.stringify(keyOrder)
                       : Boolean(selectedId && correctId && selectedId === correctId);
 
                 return (
@@ -298,9 +303,13 @@ export default async function ResultDetailPage({
                             <Badge tone="muted">Tidak dijawab</Badge>
                           )
                         ) : question.question_type === "rearrange_sentence" ? (
-                          <span className="font-cjk text-sm" lang="zh-Hans">
-                            {(answer?.payload?.order as string[] | undefined)?.join(" ") ?? "-"}
-                          </span>
+                          answerOrder.length > 0 ? (
+                            <span className="font-cjk text-sm" lang="zh-Hans">
+                              {answerOrder.map((id) => tokenText(id)).join(" ")}
+                            </span>
+                          ) : (
+                            <Badge tone="muted">Tidak dijawab</Badge>
+                          )
                         ) : (
                           <span className="max-w-md whitespace-pre-wrap break-all font-cjk text-sm" lang="zh-Hans">
                             {JSON.stringify(answer?.payload ?? {})}
@@ -348,9 +357,13 @@ export default async function ResultDetailPage({
                             <span className="text-xs text-text-muted">-</span>
                           )
                         ) : question.question_type === "rearrange_sentence" ? (
-                          <span className="font-cjk text-sm" lang="zh-Hans">
-                            {(key?.order as string[] | undefined)?.join(" ") ?? "-"}
-                          </span>
+                          keyOrder.length > 0 ? (
+                            <span className="font-cjk text-sm" lang="zh-Hans">
+                              {keyOrder.map((id) => tokenText(id)).join(" ")}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-text-muted">-</span>
+                          )
                         ) : (
                           <span className="max-w-md whitespace-pre-wrap break-all font-cjk text-sm" lang="zh-Hans">
                             {JSON.stringify(key ?? {})}
