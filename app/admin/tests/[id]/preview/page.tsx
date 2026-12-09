@@ -163,7 +163,7 @@ export default async function PreviewPage({
           />
         ) : (
           rendered.map((question) =>
-            question.pdfPath ? (
+            question.questionType !== "multiple_choice" || question.pdfPath ? (
               <PdfQuestionView
                 key={question.id}
                 question={question}

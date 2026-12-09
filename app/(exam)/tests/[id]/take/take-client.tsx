@@ -9,7 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { QuestionView } from "@/components/student/question-view";
 import type { PdfOverlay } from "@/components/student/pdf-page-overlays";
 import { PdfQuestionView } from "@/components/student/pdf-question-view";
-import { shuffleForSeed } from "@/lib/shuffle";
+import { RearrangeAnswer } from "@/components/student/rearrange-answer";
 import { cn } from "@/lib/utils";
 import {
   saveInteractiveAnswerAction,
@@ -228,32 +228,6 @@ function InteractiveQuestionView({
     return () => document.removeEventListener("mousedown", handler);
   }, [hanziPopupOpen]);
 
-  // ── Rearrange state ──────────────────────────────────────────────────────
-  const tokens = config.tokens ?? [];
-  const shuffledAll = React.useMemo(
-    () => shuffleForSeed(tokens.map((t) => t.id), question.id),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [question.id],
-  );
-  const [arranged, setArranged] = React.useState<string[]>(() => {
-    const saved = answer.order as string[] | undefined;
-    return saved ?? [];
-  });
-  const remaining = shuffledAll.filter((id) => !arranged.includes(id));
-
-  function addToArranged(tokenId: string) {
-    if (disabled) return;
-    const next = [...arranged, tokenId];
-    setArranged(next);
-    onChange({ order: next });
-  }
-  function removeFromArranged(index: number) {
-    if (disabled) return;
-    const next = arranged.filter((_, i) => i !== index);
-    setArranged(next);
-    onChange({ order: next });
-  }
-
   // ── Render ───────────────────────────────────────────────────────────────
   const leftItems = config.leftItems ?? [];
   const rightItems = config.rightItems ?? [];
@@ -439,79 +413,13 @@ function InteractiveQuestionView({
 
       {/* ── Rearrange ───────────────────────────────────────────────────── */}
       {question.questionType === "rearrange_sentence" ? (
-        <div className="flex flex-col gap-4">
-          <p className="text-xs text-text-muted">
-            Klik kata untuk menyusun kalimat. Klik kata di susunan untuk mengembalikannya.
-          </p>
-
-          {/* Slot susunan */}
-          <div className="flex min-h-14 flex-wrap items-center gap-2 rounded-[3px] border-2 border-dashed border-border-strong bg-surface-muted p-3">
-            {arranged.length === 0 ? (
-              <span className="text-xs text-text-muted">Susunan kalimat muncul di sini...</span>
-            ) : (
-              arranged.map((tokenId, idx) => {
-                const token = tokens.find((t) => t.id === tokenId);
-                if (!token) return null;
-                return (
-                  <button
-                    key={`${tokenId}-${idx}`}
-                    type="button"
-                    onClick={() => removeFromArranged(idx)}
-                    disabled={disabled}
-                    title="Klik untuk kembalikan"
-                    className={cn(
-                      "flex items-center gap-1 rounded-[3px] border border-primary bg-primary-subtle px-3 py-1 font-cjk text-sm text-primary transition-colors",
-                      !disabled && "hover:bg-primary hover:text-white",
-                      disabled && "cursor-default opacity-70",
-                    )}
-                    lang="zh-Hans"
-                  >
-                    <span className="font-mono text-xs opacity-60">{idx + 1}.</span>
-                    {token.text}
-                    {!disabled ? <X size={11} strokeWidth={2.5} aria-hidden="true" className="ml-1 opacity-60" /> : null}
-                  </button>
-                );
-              })
-            )}
-          </div>
-
-          {/* Chip yang belum dipakai */}
-          <div className="flex flex-wrap gap-2">
-            {remaining.map((tokenId) => {
-              const token = tokens.find((t) => t.id === tokenId);
-              if (!token) return null;
-              return (
-                <button
-                  key={tokenId}
-                  type="button"
-                  onClick={() => addToArranged(tokenId)}
-                  disabled={disabled}
-                  className={cn(
-                    "rounded-[3px] border border-border-strong bg-surface px-3 py-1 font-cjk text-sm transition-colors",
-                    !disabled && "hover:border-primary hover:bg-primary-subtle hover:text-primary",
-                    disabled && "cursor-default opacity-70",
-                  )}
-                  lang="zh-Hans"
-                >
-                  {token.text}
-                </button>
-              );
-            })}
-            {remaining.length === 0 && arranged.length > 0 ? (
-              <span className="text-xs text-text-muted">Semua kata sudah tersusun.</span>
-            ) : null}
-          </div>
-
-          {arranged.length > 0 && !disabled ? (
-            <div>
-              <Button type="button" variant="secondary" size="sm"
-                onClick={() => { setArranged([]); onChange({ order: [] }); }}
-              >
-                Ulangi dari awal
-              </Button>
-            </div>
-          ) : null}
-        </div>
+        <RearrangeAnswer
+          tokens={config.tokens ?? []}
+          questionId={question.id}
+          order={(answer.order as string[] | undefined) ?? []}
+          disabled={disabled}
+          onChange={(order) => onChange({ order })}
+        />
       ) : null}
     </article>
   );
@@ -990,6 +898,7 @@ export function TakeClient({
               <div className="relative z-0">
                   {current.pdfPath ? (
                     <PdfQuestionView
+                      key={current.id}
                       question={current}
                       answer={interactiveAnswers[current.id] ?? {}}
                       disabled={submitting}
@@ -1013,6 +922,7 @@ export function TakeClient({
                     />
                   ) : (
                     <InteractiveQuestionView
+                      key={current.id}
                       question={current}
                       answer={interactiveAnswers[current.id] ?? {}}
                       disabled={submitting}
