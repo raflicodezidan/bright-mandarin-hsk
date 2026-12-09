@@ -122,7 +122,7 @@ export default async function StudentTestsPage() {
         </div>
       ) : (
         <ul className="divide-y divide-[#DCD9D0] rounded-[3px] border border-[#DCD9D0] bg-[#FAF9F6]">
-          {visible.map((test) => {
+          {visible.map((test, index) => {
             const status =
               test.attempt_status === "in_progress"
                 ? STATUS.in_progress
@@ -135,19 +135,27 @@ export default async function StudentTestsPage() {
                 key={test.id}
                 className="flex flex-col gap-4 px-6 py-5 transition-colors hover:bg-[#F1EFE9] sm:px-8 lg:flex-row lg:items-center lg:justify-between"
               >
-                <div className="flex min-w-0 flex-col items-start gap-1.5">
-                  <div className="flex items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className={`size-[6px] shrink-0 rounded-[1px] ${status.dot}`}
-                    />
-                    <span className={`text-[12px] font-medium ${status.color}`}>
-                      {status.label}
-                    </span>
+                <div className="flex min-w-0 items-start gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="w-8 shrink-0 pt-0.5 font-mono text-[13px] font-medium tabular text-[#71717A]"
+                  >
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <div className="flex min-w-0 flex-col items-start gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`size-[6px] shrink-0 rounded-[1px] ${status.dot}`}
+                      />
+                      <span className={`text-[12px] font-medium ${status.color}`}>
+                        {status.label}
+                      </span>
+                    </div>
+                    <h2 className="truncate text-[16px] font-semibold text-[#18181B]">
+                      {test.title}
+                    </h2>
                   </div>
-                  <h2 className="truncate text-[16px] font-semibold text-[#18181B]">
-                    {test.title}
-                  </h2>
                 </div>
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                   <div className="flex items-center divide-x divide-[#DCD9D0]">
