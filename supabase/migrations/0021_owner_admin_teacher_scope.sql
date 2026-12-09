@@ -322,6 +322,7 @@ stable
 security definer
 set search_path = public
 as $$
+#variable_conflict use_column
 begin
   if not public.is_manager() then
     raise exception using errcode = 'P0001', message = 'Akses ditolak.';
@@ -358,10 +359,10 @@ begin
     group by cs.teacher_id
   ),
   weak as (
-    select teacher_id, count(*) as weak_count
+    select student_scores.teacher_id, count(*) as weak_count
     from student_scores
     where avg_pct < 60
-    group by teacher_id
+    group by student_scores.teacher_id
   )
   select
     p.id,
