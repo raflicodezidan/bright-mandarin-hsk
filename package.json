@@ -16,7 +16,9 @@
     "@pdf-lib/fontkit": "^1.1.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.90.1",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.562.0",
+    "mammoth": "^1.13.1",
     "next": "^16.4.6",
     "nodemailer": "^10.6.5",
     "pdf-lib": "^1.17.1",
@@ -25,6 +27,7 @@
     "react-dom": "^19.2.3",
     "server-only": "^0.0.1",
     "tesseract.js": "^7.0.0",
+    "xlsx": "^0.18.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
