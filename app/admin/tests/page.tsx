@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TestRowActions } from "@/components/admin/tests/test-row-actions";
+import { RestoreBackupDialog } from "@/components/admin/tests/restore-backup-dialog";
 import { createClient } from "@/lib/supabase/server";
 import { isManagerRole, isOwnerRole, requireStaff } from "@/lib/auth";
 import { formatDuration } from "@/lib/format";
@@ -79,6 +80,7 @@ export default async function AdminTestsPage() {
               <LinkButton href="/admin/backup" variant="secondary">
                 Backup bank soal
               </LinkButton>
+              <RestoreBackupDialog />
               <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
             </>
           ) : undefined

@@ -14,6 +14,16 @@ export type BackupResult = {
 
 const MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024;
 
+function collectMediaPaths(value: unknown, out: Set<string>): void {
+  if (typeof value === "string") {
+    if (/^(audio|images|avatars|pdfs)\//.test(value)) out.add(value);
+  } else if (Array.isArray(value)) {
+    value.forEach((entry) => collectMediaPaths(entry, out));
+  } else if (typeof value === "object" && value !== null) {
+    Object.values(value).forEach((entry) => collectMediaPaths(entry, out));
+  }
+}
+
 /**
  * Menyusun arsip ZIP berisi seluruh bank soal: data tes, soal, opsi, kunci,
  * dan konfigurasi interaktif dalam backup.json, beserta file media yang
@@ -65,6 +75,9 @@ export async function buildQuestionBankBackup(): Promise<BackupResult> {
 
   const skippedMedia: string[] = [];
   let mediaCount = 0;
+  for (const exportedTest of exportedTests) {
+    collectMediaPaths(exportedTest, mediaPaths);
+  }
   for (const path of mediaPaths) {
     const { data, error } = await admin.storage
       .from(STORAGE_BUCKET)

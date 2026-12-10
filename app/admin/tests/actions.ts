@@ -713,15 +713,28 @@ export async function deleteTestAction(
   const { data: testMedia } = await supabase.from("tests").select("pdf_path, student_pdf_path, listening_audio_path").eq("id", testId).maybeSingle();
   const { data: questions } = await supabase
     .from("questions")
-    .select("id, image_path, audio_path")
+    .select("id, image_path, audio_path, interaction_config")
     .eq("test_id", testId);
 
   const questionIds = (questions ?? []).map((question) => question.id);
   const { data: optionImages } = await supabase.from("question_options").select("image_path").in("question_id", questionIds.length ? questionIds : ["00000000-0000-0000-0000-000000000000"]);
 
-  const mediaPaths = (questions ?? [])
-    .flatMap((question) => [question.image_path, question.audio_path])
-    .filter((path): path is string => Boolean(path));
+  const mediaPathSet = new Set<string>();
+  const collectPaths = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (/^(audio|images|avatars|pdfs)\//.test(value)) mediaPathSet.add(value);
+    } else if (Array.isArray(value)) {
+      value.forEach(collectPaths);
+    } else if (typeof value === "object" && value !== null) {
+      Object.values(value).forEach(collectPaths);
+    }
+  };
+  for (const question of questions ?? []) {
+    collectPaths(question.interaction_config);
+    if (question.image_path) mediaPathSet.add(question.image_path);
+    if (question.audio_path) mediaPathSet.add(question.audio_path);
+  }
+  const mediaPaths = [...mediaPathSet];
   const testPaths = [testMedia?.pdf_path, testMedia?.student_pdf_path, testMedia?.listening_audio_path, ...(optionImages ?? []).map((option) => option.image_path)].filter((path): path is string => Boolean(path));
 
   const { data: deleted, error } = await supabase
