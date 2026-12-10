@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import {
+  deleteAdminAction,
   resetAdminPasswordAction,
   setAdminEmailAction,
   toggleAdminActiveAction,
@@ -32,7 +33,7 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
     top: number;
     left: number;
   } | null>(null);
-  const [dialog, setDialog] = React.useState<"email" | "reset" | "toggle" | null>(null);
+  const [dialog, setDialog] = React.useState<"email" | "reset" | "toggle" | "delete" | null>(null);
   const [pending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
   const [password, setPassword] = React.useState("");
@@ -70,7 +71,7 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
     }
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const estimatedHeight = 150;
+    const estimatedHeight = 188;
     const openUp = rect.bottom + estimatedHeight > window.innerHeight;
     setMenuPos({
       top: openUp ? rect.top - estimatedHeight - 4 : rect.bottom + 4,
@@ -125,6 +126,20 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
         return;
       }
       toast("Email notifikasi admin disimpan.");
+      closeDialog();
+      router.refresh();
+    });
+  }
+
+  function deleteAccount() {
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteAdminAction({ adminId: admin.id });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast("Admin dihapus.");
       closeDialog();
       router.refresh();
     });
@@ -202,6 +217,14 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
                   onClick={() => openDialog("toggle")}
                 >
                   {admin.isActive ? "Nonaktifkan" : "Aktifkan"}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="px-3 py-2 text-left text-sm text-accent hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                  onClick={() => openDialog("delete")}
+                >
+                  Hapus admin
                 </button>
               </div>,
               document.body,
@@ -300,6 +323,25 @@ export function AdminRowActions({ admin }: { admin: AdminRow }) {
             />
           </Field>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={dialog === "delete"}
+        onClose={closeDialog}
+        title={`Hapus ${admin.fullName}?`}
+        description="Akun admin dihapus permanen dan tidak dapat masuk lagi. Tindakan ini tidak dapat dibatalkan."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDialog} disabled={pending}>
+              Batal
+            </Button>
+            <Button variant="danger" onClick={deleteAccount} loading={pending}>
+              Hapus admin
+            </Button>
+          </>
+        }
+      >
+        {error ? <Alert tone="error">{error}</Alert> : null}
       </Dialog>
 
       <Dialog

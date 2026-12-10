@@ -193,3 +193,35 @@ export async function setAdminEmailAction(input: {
   revalidateAdminPages();
   return { ok: true, data: undefined };
 }
+
+/**
+ * Hapus akun admin secara permanen. Hanya owner. Penghapusan Auth user ikut
+ * menghapus profil admin (cascade).
+ */
+export async function deleteAdminAction(input: {
+  adminId: string;
+}): Promise<AdminAccountActionResult> {
+  const denied = await guardOwner();
+  if (denied) return denied;
+
+  const parsed = adminIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Data tidak valid." };
+
+  const admin = createAdminClient();
+  const target = await admin
+    .from("profiles")
+    .select("id")
+    .eq("id", parsed.data.adminId)
+    .eq("role", "admin")
+    .maybeSingle();
+
+  if (!target.data) return { ok: false, error: "Admin tidak ditemukan." };
+
+  const deleted = await admin.auth.admin.deleteUser(parsed.data.adminId);
+  if (deleted.error) {
+    return { ok: false, error: "Gagal menghapus admin." };
+  }
+
+  revalidateAdminPages();
+  return { ok: true, data: undefined };
+}

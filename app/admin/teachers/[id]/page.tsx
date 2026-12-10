@@ -225,6 +225,7 @@ export default async function TeacherDetailPage({
           <>
             <TeacherRowActions
               canEditEmail={canEditEmail}
+              canDelete={canEditEmail}
               teacher={{
                 id: teacher.id,
                 fullName: teacher.full_name,

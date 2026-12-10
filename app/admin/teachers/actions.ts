@@ -245,3 +245,38 @@ export async function setTeacherEmailAction(input: {
   revalidateTeacherPages(idParsed.data.teacherId);
   return { ok: true, data: undefined };
 }
+
+/**
+ * Hapus akun guru secara permanen. Hanya owner. Penghapusan Auth user ikut
+ * menghapus profil (cascade), penugasan murid/tes guru (cascade), sedangkan
+ * riwayat attempt murid tetap tersimpan.
+ */
+export async function deleteTeacherAction(input: {
+  teacherId: string;
+}): Promise<TeacherActionResult> {
+  const session = await getSessionProfile();
+  if (!session || !isOwnerRole(session.profile.role) || !session.profile.is_active) {
+    return { ok: false, error: "Hanya owner yang dapat menghapus guru." };
+  }
+
+  const parsed = teacherIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Data tidak valid." };
+
+  const admin = createAdminClient();
+  const target = await admin
+    .from("profiles")
+    .select("id")
+    .eq("id", parsed.data.teacherId)
+    .eq("role", "teacher")
+    .maybeSingle();
+
+  if (!target.data) return { ok: false, error: "Guru tidak ditemukan." };
+
+  const deleted = await admin.auth.admin.deleteUser(parsed.data.teacherId);
+  if (deleted.error) {
+    return { ok: false, error: "Gagal menghapus guru." };
+  }
+
+  revalidateTeacherPages(parsed.data.teacherId);
+  return { ok: true, data: undefined };
+}

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import {
+  deleteTeacherAction,
   resetTeacherPasswordAction,
   setTeacherEmailAction,
   toggleTeacherActiveAction,
@@ -28,18 +29,21 @@ export type TeacherRow = {
 export function TeacherRowActions({
   teacher,
   canEditEmail = false,
+  canDelete = false,
 }: {
   teacher: TeacherRow;
   canEditEmail?: boolean;
+  canDelete?: boolean;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { toast } = useToast();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [menuPos, setMenuPos] = React.useState<{
     top: number;
     left: number;
   } | null>(null);
-  const [dialog, setDialog] = React.useState<"email" | "reset" | "toggle" | null>(null);
+  const [dialog, setDialog] = React.useState<"email" | "reset" | "toggle" | "delete" | null>(null);
   const [pending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
   const [password, setPassword] = React.useState("");
@@ -77,7 +81,7 @@ export function TeacherRowActions({
     }
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const estimatedHeight = canEditEmail ? 150 : 112;
+    const estimatedHeight = 112 + (canEditEmail ? 38 : 0) + (canDelete ? 38 : 0);
     const openUp = rect.bottom + estimatedHeight > window.innerHeight;
     setMenuPos({
       top: openUp ? rect.top - estimatedHeight - 4 : rect.bottom + 4,
@@ -134,6 +138,24 @@ export function TeacherRowActions({
       toast("Email notifikasi guru disimpan.");
       closeDialog();
       router.refresh();
+    });
+  }
+
+  function deleteAccount() {
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteTeacherAction({ teacherId: teacher.id });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast("Guru dihapus.");
+      closeDialog();
+      if (pathname.startsWith("/admin/teachers/")) {
+        router.push("/admin/teachers");
+      } else {
+        router.refresh();
+      }
     });
   }
 
@@ -212,6 +234,16 @@ export function TeacherRowActions({
                 >
                   {teacher.isActive ? "Nonaktifkan" : "Aktifkan"}
                 </button>
+                {canDelete ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="px-3 py-2 text-left text-sm text-accent hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                    onClick={() => openDialog("delete")}
+                  >
+                    Hapus guru
+                  </button>
+                ) : null}
               </div>,
               document.body,
             )
@@ -309,6 +341,25 @@ export function TeacherRowActions({
             />
           </Field>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={dialog === "delete"}
+        onClose={closeDialog}
+        title={`Hapus ${teacher.fullName}?`}
+        description="Akun guru dihapus permanen dan tidak dapat masuk lagi. Murid yang diampu menjadi tanpa guru dan penugasan tes guru ini hilang. Riwayat hasil murid tetap tersimpan. Tindakan ini tidak dapat dibatalkan."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDialog} disabled={pending}>
+              Batal
+            </Button>
+            <Button variant="danger" onClick={deleteAccount} loading={pending}>
+              Hapus guru
+            </Button>
+          </>
+        }
+      >
+        {error ? <Alert tone="error">{error}</Alert> : null}
       </Dialog>
 
       <Dialog
