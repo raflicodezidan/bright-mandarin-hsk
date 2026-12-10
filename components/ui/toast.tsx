@@ -10,6 +10,8 @@ type ToastContextValue = {
   toast: (message: string, tone?: ToastTone) => void;
 };
 
+const TOAST_DURATION_MS = 4000;
+
 const ToastContext = React.createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -25,7 +27,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       counter.current += 1;
       const id = counter.current;
       setItems((current) => [...current, { id, message, tone }]);
-      window.setTimeout(() => remove(id), 4000);
+      window.setTimeout(() => remove(id), TOAST_DURATION_MS);
     },
     [remove],
   );
@@ -45,11 +47,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             key={item.id}
             role="status"
             className={cn(
-              "pointer-events-auto rounded-[2px] border bg-surface px-4 py-3 text-sm text-text",
+              "pointer-events-auto relative overflow-hidden rounded-[2px] border bg-surface px-4 py-3 text-sm text-text",
               item.tone === "success" ? "border-success" : "border-accent",
             )}
           >
             {item.message}
+            {item.tone === "success" ? (
+              <span
+                aria-hidden="true"
+                className="toast-progress-bar absolute bottom-0 left-0 h-[3px] w-full bg-success"
+                style={{ animationDuration: `${TOAST_DURATION_MS}ms` }}
+              />
+            ) : null}
           </div>
         ))}
       </div>

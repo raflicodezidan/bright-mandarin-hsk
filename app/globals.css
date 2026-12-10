@@ -131,6 +131,18 @@
   animation: dialog-panel-in 180ms ease-out;
 }
 
+@keyframes toast-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@utility toast-progress-bar {
+  transform-origin: left;
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 @keyframes exam-backdrop-in {
   from { opacity: 0; }
   to { opacity: 1; }
