@@ -378,6 +378,7 @@ export type Database = {
           question_id: string;
           selected_option_id: string | null;
           answer_payload: Json;
+          manual_points: number | null;
           answered_at: string;
         };
         Insert: {
@@ -385,6 +386,7 @@ export type Database = {
           question_id: string;
           selected_option_id?: string | null;
           answer_payload?: Json;
+          manual_points?: number | null;
           answered_at?: string;
         };
         Update: {
@@ -392,6 +394,7 @@ export type Database = {
           question_id?: string;
           selected_option_id?: string | null;
           answer_payload?: Json;
+          manual_points?: number | null;
           answered_at?: string;
         };
         Relationships: [
@@ -590,6 +593,10 @@ export type Database = {
       };
       set_test_assignments: {
         Args: { p_test_id: string; p_teacher_ids: string[] };
+        Returns: undefined;
+      };
+      set_manual_answer_score: {
+        Args: { p_attempt_id: string; p_question_id: string; p_points: number };
         Returns: undefined;
       };
       owner_teacher_kpis: {
@@ -792,7 +799,7 @@ export type Database = {
     };
     Enums: {
       user_role: "owner" | "admin" | "teacher" | "student";
-      question_type: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence";
+      question_type: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence" | "writing";
       test_status: "draft" | "open" | "closed" | "archived";
       question_section: "listening" | "reading";
       attempt_status: "in_progress" | "submitted" | "expired";

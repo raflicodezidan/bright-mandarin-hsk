@@ -22,15 +22,16 @@ export type PdfTakeQuestion = {
   pdfPath: string | null;
   pdfOverlays: PdfOverlay[];
   options: { id: string; label: string; text: string; imagePath?: string | null; imageUrl?: string | null }[];
-  questionType: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence";
+  questionType: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence" | "writing";
   interactionConfig: unknown;
 };
 
 type Config = {
   choices?: { label: string; text: string }[];
-  leftItems?: { id: string; text: string }[];
-  rightItems?: { id: string; text: string }[];
+  leftItems?: { id: string; text: string; imagePath?: string | null }[];
+  rightItems?: { id: string; text: string; imagePath?: string | null }[];
   tokens?: { id: string; text: string; translation?: string }[];
+  maxChars?: number;
   overlays?: PdfOverlay[];
 };
 
@@ -254,6 +255,76 @@ function HanziBlankView({
   );
 }
 
+// ─── Karangan (menulis berdasarkan gambar) ───────────────────────────────────
+
+function WritingView({
+  config,
+  answer,
+  disabled,
+  onChange,
+  questionId,
+}: {
+  config: Config;
+  answer: Record<string, unknown>;
+  disabled: boolean;
+  onChange?: (answer: Record<string, unknown>) => void;
+  questionId: string;
+}) {
+  const maxChars = Math.min(Math.max(config.maxChars ?? 1000, 50), 5000);
+  const [text, setText] = React.useState(
+    typeof answer.text === "string" ? answer.text : "",
+  );
+  const timerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  function flush(value: string) {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    onChange?.(value.trim() ? { text: value } : {});
+  }
+
+  function handleChange(value: string) {
+    setText(value);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      onChange?.(value.trim() ? { text: value } : {});
+    }, 800);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label
+        htmlFor={`writing-${questionId}`}
+        className="text-xs font-medium text-text"
+      >
+        Karangan Anda
+      </label>
+      <textarea
+        id={`writing-${questionId}`}
+        value={text}
+        onChange={(event) => handleChange(event.target.value)}
+        onBlur={() => flush(text)}
+        disabled={disabled}
+        rows={8}
+        maxLength={maxChars}
+        placeholder="Tulis karangan berdasarkan gambar di atas..."
+        className="w-full rounded-[3px] border border-border-strong bg-surface px-3 py-2 font-cjk text-base leading-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+      />
+      <p className="text-xs text-text-muted tabular">
+        {text.length} / {maxChars} karakter
+      </p>
+    </div>
+  );
+}
+
 // ─── Matching dengan garis SVG penghubung ───────────────────────────────────
 
 function MatchingView({
@@ -415,7 +486,11 @@ function MatchingView({
                   )}
                 >
                   <span className="shrink-0 font-mono text-xs text-text-muted">{idx + 1}.</span>
-                  <span className="font-cjk" lang="zh-Hans">{item.text}</span>
+                  {item.imagePath ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={mediaUrl(item.imagePath) ?? undefined} alt="" className="max-h-16 w-auto max-w-28 object-contain" />
+                      ) : null}
+                      {item.text ? <span className="font-cjk" lang="zh-Hans">{item.text}</span> : null}
                   {isPaired ? (
                     <span className="ml-auto shrink-0 font-mono text-xs font-bold text-primary">
                       {letter(rightItems.findIndex((r) => r.id === matches[item.id]))}
@@ -454,7 +529,11 @@ function MatchingView({
                   <span className="shrink-0 font-mono text-xs font-semibold text-text-muted">
                     {letter(idx)}.
                   </span>
-                  <span className="font-cjk" lang="zh-Hans">{item.text}</span>
+                  {item.imagePath ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={mediaUrl(item.imagePath) ?? undefined} alt="" className="max-h-16 w-auto max-w-28 object-contain" />
+                      ) : null}
+                      {item.text ? <span className="font-cjk" lang="zh-Hans">{item.text}</span> : null}
                 </button>
               );
             })}
@@ -659,6 +738,16 @@ export function PdfQuestionView({
           disabled={disabled}
           onChange={onChange}
           usedChoiceKeys={usedChoiceKeys}
+        />
+      ) : null}
+
+      {question.questionType === "writing" ? (
+        <WritingView
+          config={config}
+          answer={answer}
+          disabled={disabled}
+          onChange={onChange}
+          questionId={question.id}
         />
       ) : null}
 

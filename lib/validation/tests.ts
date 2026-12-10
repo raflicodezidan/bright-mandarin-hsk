@@ -94,10 +94,15 @@ export const questionTextUpdateSchema = z.object({
     .optional(),
 });
 
-const matchingItemSchema = z.object({
-  id: z.string().min(1).max(40),
-  text: z.string().trim().min(1).max(300),
-});
+const matchingItemSchema = z
+  .object({
+    id: z.string().min(1).max(40),
+    text: z.string().trim().max(300),
+    imagePath: z.string().trim().max(300).nullable().optional(),
+  })
+  .refine((item) => item.text.length > 0 || Boolean(item.imagePath), {
+    message: "Item matching perlu teks atau gambar.",
+  });
 
 const rearrangeTokenSchema = z.object({
   id: z.string().min(1).max(40),
@@ -160,6 +165,27 @@ export const interactiveQuestionSchema = z.discriminatedUnion("type", [
       tokens: z.array(rearrangeTokenSchema).min(2).max(30),
     }),
     answerKey: z.object({ order: z.array(z.string().min(1).max(40)).min(2).max(30) }),
+  }),
+  z.object({
+    type: z.literal("writing"),
+    section: questionSectionSchema,
+    prompt: z.string().trim().min(1).max(4000),
+    weight: z.coerce
+      .number()
+      .int("Bobot harus bilangan bulat.")
+      .min(1, "Bobot minimal 1.")
+      .max(100, "Bobot maksimal 100.")
+      .default(1)
+      .optional(),
+    config: z.object({
+      maxChars: z.coerce
+        .number()
+        .int("Batas karakter harus bilangan bulat.")
+        .min(50, "Batas karakter minimal 50.")
+        .max(5000, "Batas karakter maksimal 5000.")
+        .default(1000),
+    }),
+    answerKey: z.object({}),
   }),
 ]);
 

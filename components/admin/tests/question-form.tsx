@@ -17,12 +17,14 @@ import {
   updateInteractiveQuestionAction,
   saveQuestionAction,
   updateQuestionTextAction,
+  uploadQuestionImageAction,
 } from "@/app/admin/tests/actions";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { Json } from "@/lib/supabase/database.types";
 
 type Section = Tables<"questions">["section"];
 type OptionDraft = { key: string; text: string; imageFile: File | null; imagePath: string | null; imageUrl: string | null };
+type MatchingItemDraft = { id: string; text: string; imagePath: string | null; imageFile: File | null };
 
 let optionCounter = 0;
 function newOption(text = ""): OptionDraft {
@@ -38,7 +40,7 @@ export type QuestionFormInitial = {
   weight?: number;
   options: { label: string; text: string; imagePath?: string | null; imageUrl?: string | null }[];
   correctLabel: string;
-  questionType?: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence";
+  questionType?: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence" | "writing";
   interactionConfig?: Json;
   interactionAnswer?: Json;
 };
@@ -95,13 +97,14 @@ export function QuestionForm({
   const [removeAudio, setRemoveAudio] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [questionType, setQuestionType] = React.useState<QuestionFormInitial["questionType"]>(initial?.questionType ?? "multiple_choice");
-  const [leftItems, setLeftItems] = React.useState<{ id: string; text: string }[]>(() => {
-    const config = initial?.interactionConfig as { leftItems?: { id: string; text: string }[] } | undefined;
-    return config?.leftItems ?? [{ id: "left-1", text: "" }, { id: "left-2", text: "" }];
+  const matchingImageInputRefs = React.useRef<Record<string, HTMLInputElement | null>>({});
+  const [leftItems, setLeftItems] = React.useState<MatchingItemDraft[]>(() => {
+    const config = initial?.interactionConfig as { leftItems?: { id: string; text: string; imagePath?: string | null }[] } | undefined;
+    return (config?.leftItems ?? [{ id: "left-1", text: "" }, { id: "left-2", text: "" }]).map((item) => ({ id: item.id, text: item.text ?? "", imagePath: item.imagePath ?? null, imageFile: null }));
   });
-  const [rightItems, setRightItems] = React.useState<{ id: string; text: string }[]>(() => {
-    const config = initial?.interactionConfig as { rightItems?: { id: string; text: string }[] } | undefined;
-    return config?.rightItems ?? [{ id: "right-1", text: "" }, { id: "right-2", text: "" }];
+  const [rightItems, setRightItems] = React.useState<MatchingItemDraft[]>(() => {
+    const config = initial?.interactionConfig as { rightItems?: { id: string; text: string; imagePath?: string | null }[] } | undefined;
+    return (config?.rightItems ?? [{ id: "right-1", text: "" }, { id: "right-2", text: "" }]).map((item) => ({ id: item.id, text: item.text ?? "", imagePath: item.imagePath ?? null, imageFile: null }));
   });
   const [matchingKeys, setMatchingKeys] = React.useState<Record<string, string>>(() => {
     const key = initial?.interactionAnswer as { matches?: Record<string, string> } | undefined;
@@ -122,6 +125,10 @@ export function QuestionForm({
   const [tokenOrder, setTokenOrder] = React.useState<string[]>(() => {
     const key = initial?.interactionAnswer as { order?: string[] } | undefined;
     return key?.order ?? tokens.map((token) => token.id);
+  });
+  const [writingMaxChars, setWritingMaxChars] = React.useState<number>(() => {
+    const config = initial?.interactionConfig as { maxChars?: number } | undefined;
+    return config?.maxChars ?? 1000;
   });
 
   const hasAudio = Boolean(audioFile) || (Boolean(existingAudio) && !removeAudio) || Boolean(sharedListeningAudioUrl);
@@ -153,16 +160,13 @@ export function QuestionForm({
     setError(null);
 
     if (questionType !== "multiple_choice") {
-      const config = questionType === "matching"
-        ? { leftItems, rightItems }
-        : questionType === "hanzi_blank"
-          ? { choices: interactionChoices, blankCount: 1 }
-          : { tokens };
       const answerKey = questionType === "matching"
         ? { matches: matchingKeys }
         : questionType === "hanzi_blank"
           ? { correctLabel: blankCorrect }
-          : { order: tokenOrder };
+          : questionType === "writing"
+            ? {}
+            : { order: tokenOrder };
       if (
         questionType === "matching" &&
         leftItems.some((item) => !matchingKeys[item.id])
@@ -170,14 +174,72 @@ export function QuestionForm({
         setError("Pasangkan semua item kiri dengan item kanan sebelum menyimpan.");
         return;
       }
+      if (
+        questionType === "matching" &&
+        [...leftItems, ...rightItems].some(
+          (item) => item.text.trim() === "" && !item.imageFile && !item.imagePath,
+        )
+      ) {
+        setError("Setiap item matching perlu berisi teks atau gambar.");
+        return;
+      }
+
+      async function uploadMatchingItemImages(items: MatchingItemDraft[]) {
+        const cleaned: { id: string; text: string; imagePath?: string }[] = [];
+        for (const item of items) {
+          let imagePath = item.imagePath;
+          if (item.imageFile) {
+            const payload = new FormData();
+            payload.set("file", item.imageFile);
+            const uploaded = await uploadQuestionImageAction(payload);
+            if (!uploaded.ok) throw new Error(uploaded.error);
+            imagePath = uploaded.data.path;
+          }
+          const cleanedItem: { id: string; text: string; imagePath?: string } = {
+            id: item.id,
+            text: item.text.trim(),
+          };
+          if (imagePath) cleanedItem.imagePath = imagePath;
+          cleaned.push(cleanedItem);
+        }
+        return cleaned;
+      }
+
       startTransition(async () => {
-        const matchingConfig = questionType === "matching" ? {
-          leftItems,
-          rightItems: rightItems.map((item) => ({ id: item.id, text: item.text })),
-        } : config;
+        let matchingConfig: unknown;
+        try {
+          matchingConfig = questionType === "matching"
+            ? {
+                leftItems: textOnly ? leftItems.map((item) => ({ id: item.id, text: item.text.trim(), ...(item.imagePath ? { imagePath: item.imagePath } : {}) })) : await uploadMatchingItemImages(leftItems),
+                rightItems: textOnly ? rightItems.map((item) => ({ id: item.id, text: item.text.trim(), ...(item.imagePath ? { imagePath: item.imagePath } : {}) })) : await uploadMatchingItemImages(rightItems),
+              }
+            : questionType === "hanzi_blank"
+              ? { choices: interactionChoices, blankCount: 1 }
+              : questionType === "writing"
+                ? { maxChars: writingMaxChars }
+                : { tokens };
+        } catch (uploadError) {
+          setError(uploadError instanceof Error ? uploadError.message : "Gagal mengunggah gambar matching.");
+          return;
+        }
         const matchingAnswerKey = questionType === "matching"
           ? { matches: matchingKeys }
           : answerKey;
+        let questionImagePath: string | null | undefined;
+        if (!textOnly) {
+          if (imageFile) {
+            const imagePayload = new FormData();
+            imagePayload.set("file", imageFile);
+            const uploadedImage = await uploadQuestionImageAction(imagePayload);
+            if (!uploadedImage.ok) {
+              setError(uploadedImage.error);
+              return;
+            }
+            questionImagePath = uploadedImage.data.path;
+          } else {
+            questionImagePath = removeImage ? null : existingImage;
+          }
+        }
         const action = textOnly
           ? updateInteractiveQuestionTextOnlyAction
           : questionId === "new"
@@ -192,6 +254,9 @@ export function QuestionForm({
           weight,
           config: matchingConfig,
           answerKey: matchingAnswerKey,
+          ...(questionImagePath !== undefined
+            ? { imagePath: questionImagePath }
+            : {}),
         });
         if (!result.ok) {
           setError(result.error);
@@ -348,6 +413,7 @@ export function QuestionForm({
             <option value="matching">Matching / memasangkan</option>
             <option value="hanzi_blank">Isian Hanzi dengan opsi</option>
             <option value="rearrange_sentence">Susun ulang kalimat</option>
+            <option value="writing">Karangan berdasarkan gambar</option>
           </Select>
         </Field>
 
@@ -400,18 +466,44 @@ export function QuestionForm({
               <fieldset key={title} className="flex flex-col gap-2">
                 <legend className="text-xs font-medium">{title}</legend>
                 {items.map((item, index) => (
-                  <div key={item.id} className="flex items-center gap-2">
+                  <div key={item.id} className="flex flex-wrap items-center gap-2">
                     <span className="w-7 font-mono text-xs">{index + 1}</span>
-                    <Input className="font-cjk" value={item.text} lang="zh-Hans" maxLength={300} aria-label={`${title} item ${index + 1}`} onChange={(event) => set(items.map((row) => row.id === item.id ? { ...row, text: event.target.value } : row))} disabled={pending || textOnly} />
+                    <Input className="min-w-40 flex-1 font-cjk" value={item.text} lang="zh-Hans" maxLength={300} placeholder="Teks (opsional bila memakai gambar)" aria-label={`${title} item ${index + 1}`} onChange={(event) => set(items.map((row) => row.id === item.id ? { ...row, text: event.target.value } : row))} disabled={pending || textOnly} />
+                    <input
+                      ref={(element) => { matchingImageInputRefs.current[item.id] = element; }}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0] ?? null;
+                        event.currentTarget.value = "";
+                        set(items.map((row) => row.id === item.id ? { ...row, imageFile: file, imagePath: file ? null : row.imagePath } : row));
+                      }}
+                      disabled={pending || textOnly}
+                    />
+                    <Button type="button" size="sm" variant="secondary" onClick={() => matchingImageInputRefs.current[item.id]?.click()} disabled={pending || textOnly}>
+                      {item.imageFile?.name ?? (item.imagePath ? "Ganti gambar" : "Gambar")}
+                    </Button>
+                    {item.imagePath && !item.imageFile ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/api/media?path=${encodeURIComponent(item.imagePath)}`} alt={`Gambar ${title} item ${index + 1}`} className="max-h-16 w-auto max-w-32 object-contain" />
+                        {!textOnly ? (
+                          <Button type="button" size="sm" variant="ghost" onClick={() => set(items.map((row) => row.id === item.id ? { ...row, imagePath: null } : row))} disabled={pending}>
+                            Hapus gambar
+                          </Button>
+                        ) : null}
+                      </>
+                    ) : null}
                     {!textOnly && index > 1 ? <Button type="button" size="sm" variant="ghost" onClick={() => set(items.filter((row) => row.id !== item.id))} disabled={pending}>Hapus</Button> : null}
                   </div>
                 ))}
-                {!textOnly && items.length < 10 ? <Button type="button" size="sm" variant="secondary" onClick={() => set([...items, { id: `${title === "Kolom kiri" ? "left" : "right"}-${crypto.randomUUID()}`, text: "" }])} disabled={pending}>Tambah item</Button> : null}
+                {!textOnly && items.length < 10 ? <Button type="button" size="sm" variant="secondary" onClick={() => set([...items, { id: `${title === "Kolom kiri" ? "left" : "right"}-${crypto.randomUUID()}`, text: "", imagePath: null, imageFile: null }])} disabled={pending}>Tambah item</Button> : null}
               </fieldset>
             ))}
             <fieldset className="flex flex-col gap-2">
               <legend className="text-xs font-medium">Kunci pasangan</legend>
-              {leftItems.map((item, index) => <Field key={item.id} label={item.text || `Item kiri ${index + 1}`} htmlFor={`match-key-${item.id}`}><Select id={`match-key-${item.id}`} value={matchingKeys[item.id] ?? ""} onChange={(event) => setMatchingKeys({ ...matchingKeys, [item.id]: event.target.value })} disabled={pending || textOnly}><option value="">Pilih pasangan</option>{rightItems.map((right, rightIndex) => <option key={right.id} value={right.id}>{right.text || `Item kanan ${rightIndex + 1}`}</option>)}</Select></Field>)}
+              {leftItems.map((item, index) => <Field key={item.id} label={item.text || (item.imagePath || item.imageFile ? `Gambar kiri ${index + 1}` : `Item kiri ${index + 1}`)} htmlFor={`match-key-${item.id}`}><Select id={`match-key-${item.id}`} value={matchingKeys[item.id] ?? ""} onChange={(event) => setMatchingKeys({ ...matchingKeys, [item.id]: event.target.value })} disabled={pending || textOnly}><option value="">Pilih pasangan</option>{rightItems.map((right, rightIndex) => <option key={right.id} value={right.id}>{right.text || (right.imagePath || right.imageFile ? `Gambar ${rightIndex + 1}` : `Item kanan ${rightIndex + 1}`)}</option>)}</Select></Field>)}
             </fieldset>
           </div>
         ) : questionType === "hanzi_blank" ? (
@@ -424,6 +516,32 @@ export function QuestionForm({
             <Alert tone="info">Masukkan setiap potongan kalimat, lalu seret ke urutan yang benar. Urutan ini menjadi kunci yang dinilai server.</Alert>
             <div className="flex flex-col gap-2">{tokens.map((token, index) => <div key={token.id} draggable={!textOnly} onDragStart={(event) => event.dataTransfer.setData("text/plain", token.id)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { if (textOnly) return; event.preventDefault(); const dragged = event.dataTransfer.getData("text/plain"); setTokens((items) => { const from = items.findIndex((item) => item.id === dragged); const to = items.findIndex((item) => item.id === token.id); if (from < 0 || to < 0) return items; const next = [...items]; const [moved] = next.splice(from, 1); next.splice(to, 0, moved); setTokenOrder(next.map((item) => item.id)); return next; }); }} className="flex cursor-grab items-center gap-2 border border-border p-2"><span className="font-mono text-xs text-text-muted">{index + 1}</span><Input className="font-cjk" lang="zh-Hans" value={token.text} disabled={pending || textOnly} onChange={(event) => setTokens(tokens.map((row) => row.id === token.id ? { ...row, text: event.target.value } : row))} aria-label={`Potongan kalimat ${index + 1}`} /><Input className="max-w-40 text-sm normal-case" value={token.translation ?? ""} onChange={(event) => setTokens(tokens.map((row) => row.id === token.id ? { ...row, translation: event.target.value } : row))} aria-label={`Terjemahan potongan kalimat ${index + 1}`} disabled={pending || textOnly} /><span aria-hidden="true" className="text-text-muted">⠿</span></div>)}</div>
             {!textOnly && tokens.length < 30 ? <Button type="button" size="sm" variant="secondary" onClick={() => { const next = [...tokens, { id: `token-${crypto.randomUUID()}`, text: "", translation: "" }]; setTokens(next); setTokenOrder(next.map((item) => item.id)); }}>Tambah potongan</Button> : null}
+          </div>
+        ) : questionType === "writing" ? (
+          <div className="flex flex-col gap-3">
+            <Alert tone="info">
+              Murid menulis karangan berdasarkan gambar soal (field Gambar di
+              bawah). Jawaban tidak dinilai otomatis; poin diberikan lewat
+              koreksi manual di halaman Hasil.
+            </Alert>
+            <Field
+              label="Batas karakter jawaban"
+              htmlFor="writing-max-chars"
+              hint="50 sampai 5000 karakter."
+              required
+            >
+              <Input
+                id="writing-max-chars"
+                type="number"
+                min={50}
+                max={5000}
+                value={writingMaxChars}
+                onChange={(event) =>
+                  setWritingMaxChars(Number(event.target.value) || 1000)
+                }
+                disabled={pending || textOnly}
+              />
+            </Field>
           </div>
         ) : (
         <>

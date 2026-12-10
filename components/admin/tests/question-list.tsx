@@ -105,7 +105,7 @@ export function QuestionList({
                   ) : null}
                   {item.questionType && item.questionType !== "multiple_choice" ? (
                     <span className="ml-2 text-[10px] text-text-muted">
-                      {item.questionType === "matching" ? "Matching" : item.questionType === "hanzi_blank" ? "Isian Hanzi" : "Susun kalimat"}
+                      {item.questionType === "matching" ? "Matching" : item.questionType === "hanzi_blank" ? "Isian Hanzi" : item.questionType === "writing" ? "Karangan" : "Susun kalimat"}
                     </span>
                   ) : null}
                 </div>

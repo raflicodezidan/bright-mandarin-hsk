@@ -42,6 +42,48 @@ export async function resetAttemptAction(
   return { ok: true };
 }
 
+const manualScoreSchema = z.object({
+  attemptId: z.string().uuid(),
+  questionId: z.string().uuid(),
+  points: z.number().int("Poin harus bilangan bulat.").min(0, "Poin tidak boleh negatif.").max(100, "Poin melebihi bobot soal."),
+});
+
+/** Koreksi manual: tetapkan poin jawaban (0..bobot soal), skor dihitung ulang di database. */
+export async function setManualScoreAction(
+  attemptId: string,
+  questionId: string,
+  points: number,
+): Promise<ResetResult> {
+  const session = await getSessionProfile();
+  if (!session || !isStaffRole(session.profile.role)) {
+    return { ok: false, error: "Akses ditolak." };
+  }
+
+  const parsed = manualScoreSchema.safeParse({ attemptId, questionId, points });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Input tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_manual_answer_score", {
+    p_attempt_id: parsed.data.attemptId,
+    p_question_id: parsed.data.questionId,
+    p_points: parsed.data.points,
+  });
+
+  if (error) {
+    return {
+      ok: false,
+      error: databaseErrorMessage(error, "Gagal menyimpan poin manual."),
+    };
+  }
+
+  revalidatePath("/admin/monitoring");
+  revalidatePath("/admin/results");
+  revalidatePath(`/admin/results/${attemptId}`);
+  return { ok: true };
+}
+
 const updateTeacherNotesSchema = z.object({
   attemptId: z.string().uuid(),
   notes: z.string().max(2000, "Catatan maksimal 2000 karakter."),

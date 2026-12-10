@@ -312,7 +312,7 @@ export async function saveQuestionAction(
 export async function saveInteractiveQuestionAction(input: unknown): Promise<TestActionResult<{ questionId: string }>> {
   const denied = await guardOwner();
   if (denied) return denied;
-  const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid().nullable().optional() }).safeParse(input);
+  const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid().nullable().optional(), imagePath: z.string().max(300).nullable().optional() }).safeParse(input);
   if (!envelope.success) return { ok: false, error: "Tes atau soal tidak valid." };
   const parsed = interactiveQuestionSchema.safeParse(input);
   if (!parsed.success) {
@@ -338,19 +338,45 @@ export async function saveInteractiveQuestionAction(input: unknown): Promise<Tes
   if (error || !data) {
     return { ok: false, error: errorMessage(error, "Gagal menyimpan soal interaktif.") };
   }
+  if (envelope.data.imagePath !== undefined) {
+    const { error: imageError } = await supabase
+      .from("questions")
+      .update({ image_path: envelope.data.imagePath })
+      .eq("id", data)
+      .eq("test_id", envelope.data.testId);
+    if (imageError) {
+      return { ok: false, error: "Soal tersimpan, tetapi gambar gagal disimpan." };
+    }
+  }
   revalidatePath(`/admin/tests/${envelope.data.testId}`);
   return { ok: true, data: { questionId: data } };
+}
+
+export async function uploadQuestionImageAction(
+  formData: FormData,
+): Promise<TestActionResult<{ path: string }>> {
+  const denied = await guardOwner();
+  if (denied) return denied;
+
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return { ok: false, error: "File gambar tidak ditemukan." };
+  }
+
+  const uploaded = await uploadMedia(file, "images");
+  if (!uploaded.ok) return { ok: false, error: uploaded.error };
+  return { ok: true, data: { path: uploaded.path } };
 }
 
 export async function updateInteractiveQuestionAction(input: unknown): Promise<TestActionResult> {
   const denied = await guardOwner();
   if (denied) return denied;
   const parsed = interactiveQuestionSchema.safeParse(input);
-  const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid() }).safeParse(input);
+  const envelope = z.object({ testId: z.string().uuid(), questionId: z.string().uuid(), imagePath: z.string().max(300).nullable().optional() }).safeParse(input);
   if (!parsed.success || !envelope.success) {
     return { ok: false, error: parsed.success ? "Tes atau soal tidak valid." : parsed.error.issues[0]?.message ?? "Data soal tidak valid." };
   }
-  const result = await saveInteractiveQuestionAction({ ...parsed.data, testId: envelope.data.testId, questionId: envelope.data.questionId });
+  const result = await saveInteractiveQuestionAction({ ...parsed.data, testId: envelope.data.testId, questionId: envelope.data.questionId, ...(envelope.data.imagePath !== undefined ? { imagePath: envelope.data.imagePath } : {}) });
   return result.ok ? { ok: true, data: undefined } : result;
 }
 
@@ -366,13 +392,14 @@ export async function updateInteractiveQuestionTextOnlyAction(input: unknown): P
   if (!test) return { ok: false, error: "Tes tidak ditemukan." };
   const { data: question } = await supabase.from("questions").select("question_type, interaction_config").eq("id", envelope.data.questionId).eq("test_id", envelope.data.testId).maybeSingle();
   const { data: key } = await supabase.from("interactive_answer_keys").select("answer").eq("question_id", envelope.data.questionId).maybeSingle();
-  if (!question || !key || question.question_type !== parsed.data.type) return { ok: false, error: "Tipe soal terkunci setelah ada pengerjaan." };
+  if (!question || question.question_type !== parsed.data.type) return { ok: false, error: "Tipe soal terkunci setelah ada pengerjaan." };
+  if (!key && parsed.data.type !== "writing") return { ok: false, error: "Tipe soal terkunci setelah ada pengerjaan." };
 
   const original = question.interaction_config as Record<string, unknown>;
   const next = parsed.data.config as Record<string, unknown>;
-  const originalKey = key.answer as Record<string, unknown>;
+  const originalKey = (key?.answer ?? {}) as Record<string, unknown>;
   const nextKey = parsed.data.answerKey as Record<string, unknown>;
-  if (JSON.stringify(original) !== JSON.stringify(next) || JSON.stringify(originalKey) !== JSON.stringify(nextKey)) {
+  if (JSON.stringify(original) !== JSON.stringify(next) || (parsed.data.type !== "writing" && JSON.stringify(originalKey) !== JSON.stringify(nextKey))) {
     return { ok: false, error: "Struktur, opsi, dan kunci jawaban terkunci setelah ada pengerjaan." };
   }
   const { error } = await supabase.from("questions").update({ prompt: parsed.data.prompt }).eq("id", envelope.data.questionId).eq("test_id", envelope.data.testId);

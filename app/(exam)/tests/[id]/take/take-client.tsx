@@ -28,7 +28,7 @@ export type TakeQuestion = {
   pdfPath: string | null;
   pdfOverlays: PdfOverlay[];
   options: { id: string; label: string; text: string; imagePath: string | null; imageUrl: string | null }[];
-  questionType: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence";
+  questionType: "multiple_choice" | "matching" | "hanzi_blank" | "rearrange_sentence" | "writing";
   interactionConfig: import("@/lib/supabase/database.types").Json;
 };
 
@@ -66,6 +66,7 @@ function hasInteractiveAnswer(
     return Object.keys(matches).length > 0;
   }
   if (Array.isArray(answer.order)) return answer.order.length > 0;
+  if (typeof answer.text === "string") return answer.text.trim().length > 0;
   return typeof answer.selectedLabel === "string" && answer.selectedLabel.length > 0;
 }
 
@@ -88,6 +89,7 @@ function normalizeInteractiveAnswer(
   }
   if (Array.isArray(answer.order) && answer.order.length === 0) return {};
   if (answer.selectedLabel === "") return {};
+  if (typeof answer.text === "string" && answer.text.trim() === "") return {};
   return answer;
 }
 
@@ -151,10 +153,11 @@ function InteractiveQuestionView({
   usedChoiceKeys?: Set<string>;
 }) {
   const config = question.interactionConfig as {
-    leftItems?: { id: string; text: string }[];
-    rightItems?: { id: string; text: string }[];
+    leftItems?: { id: string; text: string; imagePath?: string | null }[];
+    rightItems?: { id: string; text: string; imagePath?: string | null }[];
     choices?: { label: string; text: string }[];
     tokens?: { id: string; text: string; translation?: string }[];
+    maxChars?: number;
   };
 
   // ── Matching state ──────────────────────────────────────────────────────
@@ -269,6 +272,43 @@ function InteractiveQuestionView({
     setHanziPopupOpen((v) => !v);
   }
 
+  // ── Writing (karangan) state ────────────────────────────────────────────
+  const writingMaxChars = Math.min(
+    Math.max(config.maxChars ?? 1000, 50),
+    5000,
+  );
+  const [writingText, setWritingText] = React.useState(
+    typeof answer.text === "string" ? answer.text : "",
+  );
+  const writingTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (writingTimerRef.current !== null) {
+        window.clearTimeout(writingTimerRef.current);
+      }
+    };
+  }, []);
+
+  function flushWriting(value: string) {
+    if (writingTimerRef.current !== null) {
+      window.clearTimeout(writingTimerRef.current);
+      writingTimerRef.current = null;
+    }
+    onChange(value.trim() ? { text: value } : {});
+  }
+
+  function handleWritingChange(value: string) {
+    setWritingText(value);
+    if (writingTimerRef.current !== null) {
+      window.clearTimeout(writingTimerRef.current);
+    }
+    writingTimerRef.current = window.setTimeout(() => {
+      writingTimerRef.current = null;
+      onChange(value.trim() ? { text: value } : {});
+    }, 800);
+  }
+
   React.useEffect(() => {
     if (!hanziPopupOpen) return;
     function handler(e: MouseEvent) {
@@ -376,6 +416,40 @@ function InteractiveQuestionView({
             </span>
           </div>
         </div>
+      ) : question.questionType === "writing" ? (
+        <div className="flex flex-col gap-3">
+          <p className="font-cjk text-question" lang="zh-Hans">
+            <PromptText text={question.prompt} />
+          </p>
+          {question.imagePath ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={mediaUrl(question.imagePath) ?? undefined}
+              alt="Gambar soal karangan"
+              className="max-h-80 w-auto max-w-full rounded-[2px] border border-border object-contain"
+            />
+          ) : null}
+          <label
+            htmlFor={`writing-${question.id}`}
+            className="text-xs font-medium text-text"
+          >
+            Karangan Anda
+          </label>
+          <textarea
+            id={`writing-${question.id}`}
+            value={writingText}
+            onChange={(event) => handleWritingChange(event.target.value)}
+            onBlur={() => flushWriting(writingText)}
+            disabled={disabled}
+            rows={8}
+            maxLength={writingMaxChars}
+            placeholder="Tulis karangan berdasarkan gambar di atas..."
+            className="w-full rounded-[3px] border border-border-strong bg-surface px-3 py-2 font-cjk text-base leading-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+          />
+          <p className="text-xs text-text-muted tabular">
+            {writingText.length} / {writingMaxChars} karakter
+          </p>
+        </div>
       ) : (
         <p className="font-cjk text-question" lang="zh-Hans">
           <PromptText text={question.prompt} />
@@ -430,7 +504,11 @@ function InteractiveQuestionView({
                       )}
                     >
                       <span className="shrink-0 font-mono text-xs text-text-muted">{idx + 1}.</span>
-                      <span className="font-cjk" lang="zh-Hans">{item.text}</span>
+                      {item.imagePath ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={mediaUrl(item.imagePath) ?? undefined} alt="" className="max-h-16 w-auto max-w-28 object-contain" />
+                      ) : null}
+                      {item.text ? <span className="font-cjk" lang="zh-Hans">{item.text}</span> : null}
                       {isPaired ? (
                         <span className="ml-auto shrink-0 font-mono text-xs font-bold text-primary">
                           {String.fromCharCode(65 + rightItems.findIndex((r) => r.id === matches[item.id]))}
@@ -462,7 +540,11 @@ function InteractiveQuestionView({
                       )}
                     >
                       <span className="shrink-0 font-mono text-xs font-semibold text-text-muted">{String.fromCharCode(65 + idx)}.</span>
-                      <span className="font-cjk" lang="zh-Hans">{item.text}</span>
+                      {item.imagePath ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={mediaUrl(item.imagePath) ?? undefined} alt="" className="max-h-16 w-auto max-w-28 object-contain" />
+                      ) : null}
+                      {item.text ? <span className="font-cjk" lang="zh-Hans">{item.text}</span> : null}
                     </button>
                   );
                 })}

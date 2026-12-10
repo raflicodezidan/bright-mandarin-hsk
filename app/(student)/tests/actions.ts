@@ -39,6 +39,7 @@ const interactiveAnswerSchema = z.union([
       ),
   }),
   z.strictObject({ order: z.array(interactiveId).max(60) }),
+  z.strictObject({ text: z.string().trim().min(1).max(5000) }),
 ]);
 
 export async function startTestAction(

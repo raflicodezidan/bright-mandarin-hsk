@@ -25,7 +25,8 @@ type QuestionType =
   | "multiple_choice"
   | "matching"
   | "hanzi_blank"
-  | "rearrange_sentence";
+  | "rearrange_sentence"
+  | "writing";
 
 type QuestionRow = {
   id: string;
@@ -35,8 +36,8 @@ type QuestionRow = {
   question_type: QuestionType | null;
   interaction_config: {
     choices?: { label: string; text: string }[];
-    leftItems?: { id: string; text: string }[];
-    rightItems?: { id: string; text: string }[];
+    leftItems?: { id: string; text: string; imagePath?: string | null }[];
+    rightItems?: { id: string; text: string; imagePath?: string | null }[];
     tokens?: { id: string; text: string }[];
   } | null;
   question_options: { id: string; label: string; text: string | null }[] | null;
@@ -48,6 +49,7 @@ type AnswerRow = {
   question_id: string;
   selected_option_id: string | null;
   answer_payload: Record<string, unknown> | null;
+  manual_points: number | null;
 };
 
 const PAGE_WIDTH = 595.28;
@@ -120,10 +122,14 @@ function describeAnswer(question: QuestionRow, answer?: AnswerRow): AnswerTexts 
     const found = config.choices?.find((choice) => choice.label === label);
     return found ? found.text : "";
   };
-  const leftText = (id: unknown): string =>
-    config.leftItems?.find((item) => item.id === id)?.text ?? String(id ?? "");
-  const rightText = (id: unknown): string =>
-    config.rightItems?.find((item) => item.id === id)?.text ?? String(id ?? "");
+  const leftText = (id: unknown): string => {
+    const item = config.leftItems?.find((entry) => entry.id === id);
+    return item?.text || (item?.imagePath ? "Gambar" : String(id ?? ""));
+  };
+  const rightText = (id: unknown): string => {
+    const item = config.rightItems?.find((entry) => entry.id === id);
+    return item?.text || (item?.imagePath ? "Gambar" : String(id ?? ""));
+  };
   const tokenText = (id: unknown): string =>
     config.tokens?.find((token) => token.id === id)?.text ?? String(id ?? "");
 
@@ -173,6 +179,18 @@ function describeAnswer(question: QuestionRow, answer?: AnswerRow): AnswerTexts 
       correctFlag:
         studentOrder.length > 0 &&
         JSON.stringify(studentOrder) === JSON.stringify(keyOrder),
+    };
+  }
+
+  if (type === "writing") {
+    const text = typeof payload?.text === "string" ? payload.text : "";
+    return {
+      student: text.trim() ? text : "Tidak dijawab",
+      correct:
+        answer?.manual_points != null
+          ? `${answer.manual_points} poin (koreksi manual)`
+          : "Belum dinilai",
+      correctFlag: (answer?.manual_points ?? 0) > 0,
     };
   }
 
@@ -260,7 +278,7 @@ export async function generateResultPdf(
       .order("position", { ascending: true }),
     admin
       .from("attempt_answers")
-      .select("question_id, selected_option_id, answer_payload")
+      .select("question_id, selected_option_id, answer_payload, manual_points")
       .eq("attempt_id", attemptId),
   ]);
 
@@ -466,16 +484,22 @@ export async function generateResultPdf(
       ? Boolean(answer?.answer_payload && Object.keys(answer.answer_payload).length > 0)
       : Boolean(answer?.selected_option_id);
 
-    const resultLabel = !hasAnswer
-      ? "Tidak dijawab"
-      : texts.correctFlag
-        ? "Benar"
-        : "Salah";
-    const resultColor = !hasAnswer
-      ? COLORS.muted
-      : texts.correctFlag
-        ? COLORS.success
-        : COLORS.danger;
+    const unratedWriting =
+      question.question_type === "writing" &&
+      answer?.manual_points == null;
+    const resultLabel = unratedWriting
+      ? "Belum dinilai"
+      : !hasAnswer
+        ? "Tidak dijawab"
+        : texts.correctFlag
+          ? "Benar"
+          : "Salah";
+    const resultColor =
+      unratedWriting || !hasAnswer
+        ? COLORS.muted
+        : texts.correctFlag
+          ? COLORS.success
+          : COLORS.danger;
 
     ensureSpace(80);
 

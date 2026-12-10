@@ -17,6 +17,7 @@ import {
 import { ResetAttemptButton } from "@/components/admin/results/reset-attempt-button";
 import { PromptText } from "@/components/ui/prompt-text";
 import { AttemptTeacherNotesCard } from "@/components/admin/results/attempt-teacher-notes-card";
+import { ManualScoreForm } from "@/components/admin/results/manual-score-form";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/auth";
 import { formatDateTime, formatDuration } from "@/lib/format";
@@ -47,6 +48,7 @@ export default async function ResultDetailPage({
     .maybeSingle();
 
   if (!attempt.data) notFound();
+  const currentAttemptId = attempt.data.id;
 
   const assignment = await supabase
     .from("teacher_students")
@@ -69,20 +71,20 @@ export default async function ResultDetailPage({
     supabase
       .from("questions")
       .select(
-        "id, section, position, prompt, question_type, interaction_config, question_options(id, label, text, image_path), answer_keys(correct_option_id), interactive_answer_keys(answer)",
+        "id, section, position, weight, prompt, question_type, interaction_config, question_options(id, label, text, image_path), answer_keys(correct_option_id), interactive_answer_keys(answer)",
       )
       .eq("test_id", attempt.data.test_id)
       .order("position", { ascending: true }),
     supabase
       .from("attempt_answers")
-      .select("question_id, selected_option_id, answer_payload")
+      .select("question_id, selected_option_id, answer_payload, manual_points")
       .eq("attempt_id", attemptId),
   ]);
 
   const answers = new Map(
     (answersResult.data ?? []).map((answer) => [
       answer.question_id,
-      { selectedOptionId: answer.selected_option_id, payload: answer.answer_payload as Record<string, unknown> },
+      { selectedOptionId: answer.selected_option_id, payload: answer.answer_payload as Record<string, unknown>, manualPoints: answer.manual_points },
     ]),
   );
 
@@ -232,17 +234,22 @@ export default async function ResultDetailPage({
                 const isInteractive = question.question_type !== "multiple_choice";
                 const config = (question.interaction_config ?? {}) as {
                   choices?: { label: string; text: string }[];
-                  leftItems?: { id: string; text: string }[];
-                  rightItems?: { id: string; text: string }[];
+                  leftItems?: { id: string; text: string; imagePath?: string | null }[];
+                  rightItems?: { id: string; text: string; imagePath?: string | null }[];
                   tokens?: { id: string; text: string }[];
                 };
                 const key = question.interactive_answer_keys?.answer as Record<string, unknown> | undefined;
                 const choiceText = (label: unknown) =>
                   config.choices?.find((choice) => choice.label === label)?.text ?? "";
-                const leftText = (id: unknown) =>
-                  config.leftItems?.find((item) => item.id === id)?.text ?? String(id ?? "");
-                const rightText = (id: unknown) =>
-                  config.rightItems?.find((item) => item.id === id)?.text ?? String(id ?? "");
+                const itemLabel = (
+                  items: typeof config.leftItems,
+                  id: unknown,
+                ) => {
+                  const item = items?.find((entry) => entry.id === id);
+                  return item?.text || (item?.imagePath ? "Gambar" : String(id ?? ""));
+                };
+                const leftText = (id: unknown) => itemLabel(config.leftItems, id);
+                const rightText = (id: unknown) => itemLabel(config.rightItems, id);
                 const tokenText = (id: unknown) =>
                   config.tokens?.find((token) => token.id === id)?.text ?? String(id ?? "");
                 const answerOrder = (answer?.payload?.order as string[] | undefined) ?? [];
@@ -261,6 +268,8 @@ export default async function ResultDetailPage({
                     : question.question_type === "rearrange_sentence"
                       ? JSON.stringify(answerOrder) === JSON.stringify(keyOrder)
                       : Boolean(selectedId && correctId && selectedId === correctId);
+                const manualPoints = answer?.manualPoints ?? null;
+                const questionWeight = question.weight ?? 1;
 
                 return (
                   <TableRow key={question.id}>
@@ -307,6 +316,14 @@ export default async function ResultDetailPage({
                           answerOrder.length > 0 ? (
                             <span className="font-cjk text-sm" lang="zh-Hans">
                               {answerOrder.map((id) => tokenText(id)).join(" ")}
+                            </span>
+                          ) : (
+                            <Badge tone="muted">Tidak dijawab</Badge>
+                          )
+                        ) : question.question_type === "writing" ? (
+                          typeof answer?.payload?.text === "string" && answer.payload.text ? (
+                            <span className="max-w-md whitespace-pre-wrap break-words text-sm">
+                              {String(answer.payload.text)}
                             </span>
                           ) : (
                             <Badge tone="muted">Tidak dijawab</Badge>
@@ -365,6 +382,14 @@ export default async function ResultDetailPage({
                           ) : (
                             <span className="text-xs text-text-muted">-</span>
                           )
+                        ) : question.question_type === "writing" ? (
+                          manualPoints !== null ? (
+                            <span className="text-sm">
+                              {manualPoints} poin (manual)
+                            </span>
+                          ) : (
+                            <span className="text-xs text-text-muted">Dinilai manual</span>
+                          )
                         ) : (
                           <span className="max-w-md whitespace-pre-wrap break-all font-cjk text-sm" lang="zh-Hans">
                             {JSON.stringify(key ?? {})}
@@ -382,13 +407,27 @@ export default async function ResultDetailPage({
                       )}
                     </TableCell>
                     <TableCell>
-                      {!selected && !answer?.payload ? (
-                        <Badge tone="muted">Tidak dijawab</Badge>
-                      ) : isCorrect ? (
-                        <Badge tone="success">Benar</Badge>
-                      ) : (
-                        <Badge tone="accent">Salah</Badge>
-                      )}
+                      <div className="flex flex-col gap-1">
+                        {manualPoints !== null ? (
+                          <Badge tone={manualPoints > 0 ? "success" : "accent"}>
+                            {manualPoints}/{questionWeight} poin manual
+                          </Badge>
+                        ) : question.question_type === "writing" ? (
+                          <Badge tone="warning">Belum dinilai</Badge>
+                        ) : !selected && !answer?.payload ? (
+                          <Badge tone="muted">Tidak dijawab</Badge>
+                        ) : isCorrect ? (
+                          <Badge tone="success">Benar</Badge>
+                        ) : (
+                          <Badge tone="accent">Salah</Badge>
+                        )}
+                        <ManualScoreForm
+                          attemptId={currentAttemptId}
+                          questionId={question.id}
+                          maxPoints={questionWeight}
+                          initialPoints={manualPoints ?? (isCorrect ? questionWeight : 0)}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 );
