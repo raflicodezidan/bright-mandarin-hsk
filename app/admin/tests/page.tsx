@@ -74,7 +74,12 @@ export default async function AdminTestsPage() {
         }
         actions={
           isOwner ? (
-            <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
+            <>
+              <LinkButton href="/admin/backup" variant="secondary">
+                Backup bank soal
+              </LinkButton>
+              <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
+            </>
           ) : undefined
         }
       />

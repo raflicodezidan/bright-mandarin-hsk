@@ -1,0 +1,112 @@
+import "server-only";
+import JSZip from "jszip";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { STORAGE_BUCKET } from "@/lib/storage-constants";
+
+export type BackupResult = {
+  blob: Blob;
+  fileName: string;
+  testCount: number;
+  questionCount: number;
+  mediaCount: number;
+  skippedMedia: string[];
+};
+
+const MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024;
+
+/**
+ * Menyusun arsip ZIP berisi seluruh bank soal: data tes, soal, opsi, kunci,
+ * dan konfigurasi interaktif dalam backup.json, beserta file media yang
+ * dirujuk (folder media/). File media yang gagal diunduh atau melebihi
+ * 25 MB dicatat di manifest.json, tidak menggagalkan seluruh backup.
+ */
+export async function buildQuestionBankBackup(): Promise<BackupResult> {
+  const admin = createAdminClient();
+  const zip = new JSZip();
+  const mediaPaths = new Set<string>();
+
+  const testsResult = await admin
+    .from("tests")
+    .select("*")
+    .order("created_at", { ascending: true });
+  if (testsResult.error) throw new Error(testsResult.error.message);
+
+  const exportedTests = [];
+  let questionCount = 0;
+
+  for (const test of testsResult.data ?? []) {
+    if (test.pdf_path) mediaPaths.add(test.pdf_path);
+    if (test.student_pdf_path) mediaPaths.add(test.student_pdf_path);
+    if (test.listening_audio_path) {
+      mediaPaths.add(test.listening_audio_path);
+    }
+
+    const questionsResult = await admin
+      .from("questions")
+      .select(
+        "*, question_options(*), answer_keys(correct_option_id), interactive_answer_keys(answer)",
+      )
+      .eq("test_id", test.id)
+      .order("position", { ascending: true });
+    if (questionsResult.error) throw new Error(questionsResult.error.message);
+
+    const questions = (questionsResult.data ?? []).map((question) => {
+      questionCount += 1;
+      if (question.audio_path) mediaPaths.add(question.audio_path);
+      if (question.image_path) mediaPaths.add(question.image_path);
+      for (const option of question.question_options ?? []) {
+        if (option.image_path) mediaPaths.add(option.image_path);
+      }
+      return question;
+    });
+
+    exportedTests.push({ ...test, questions });
+  }
+
+  const skippedMedia: string[] = [];
+  let mediaCount = 0;
+  for (const path of mediaPaths) {
+    const { data, error } = await admin.storage
+      .from(STORAGE_BUCKET)
+      .download(path);
+    if (error || !data) {
+      skippedMedia.push(path);
+      continue;
+    }
+    if (data.size > MAX_MEDIA_FILE_BYTES) {
+      skippedMedia.push(path);
+      continue;
+    }
+    zip.file(`media/${path}`, data);
+    mediaCount += 1;
+  }
+
+  const manifest = {
+    exportedAt: new Date().toISOString(),
+    version: 1,
+    testCount: exportedTests.length,
+    questionCount,
+    mediaCount,
+    skippedMedia: [...skippedMedia].sort(),
+  };
+
+  zip.file(
+    "backup.json",
+    JSON.stringify({ manifest, tests: exportedTests }, null, 2),
+  );
+  zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+  const blob = await zip.generateAsync({ type: "blob" });
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+
+  return {
+    blob,
+    fileName: `bright-mandarin-backup-${stamp}.zip`,
+    testCount: exportedTests.length,
+    questionCount,
+    mediaCount,
+    skippedMedia: manifest.skippedMedia,
+  };
+}
