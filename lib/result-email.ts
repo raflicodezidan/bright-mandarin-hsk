@@ -271,7 +271,7 @@ export async function sendPendingResultEmails(attemptId: string): Promise<{
   for (const row of rows) {
     try {
       await transport.sendMail({
-        from: `"Bright Mandarin HSK" <${process.env.GMAIL_USER?.trim()}>`,
+        from: `"Bright Mandarin Online Test" <${process.env.GMAIL_USER?.trim()}>`,
         to: row.recipient_email,
         subject: content.subject,
         text: content.text,
