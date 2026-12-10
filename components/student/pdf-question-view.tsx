@@ -667,7 +667,7 @@ export function PdfQuestionView({
         <audio
           key={question.audioPath}
           controls
-          preload="none"
+          preload="metadata"
           controlsList="nodownload"
           aria-label={`Audio soal ${question.number}`}
           className="w-full"
@@ -682,7 +682,7 @@ export function PdfQuestionView({
         <img
           src={mediaUrl(question.imagePath) ?? ""}
           alt={`Gambar soal ${question.number}`}
-          className="max-h-80 w-auto max-w-full rounded-[2px] border border-border object-contain"
+          className="h-auto w-full max-w-3xl object-contain"
         />
       ) : null}
 

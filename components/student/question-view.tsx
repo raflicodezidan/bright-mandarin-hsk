@@ -47,7 +47,7 @@ export function QuestionView({
         <audio
           key={question.audioUrl}
           controls
-          preload="none"
+          preload="metadata"
           controlsList="nodownload"
           aria-label={`Audio soal ${question.number}`}
           className="w-full"
@@ -62,7 +62,7 @@ export function QuestionView({
         <img
           src={question.imageUrl}
           alt={`Gambar soal ${question.number}`}
-          className="max-h-80 w-auto max-w-full rounded-[2px] border border-border object-contain"
+          className="h-auto w-full max-w-3xl object-contain"
         />
       ) : null}
 
