@@ -2,12 +2,12 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { LinkButton } from "@/components/ui/link-button";
 import { TestForm } from "@/components/admin/tests/test-form";
-import { requireManager } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 
 export const metadata = { title: "Buat tes" };
 
 export default async function NewTestPage() {
-  await requireManager();
+  await requireOwner();
   return (
     <>
       <PageHeader

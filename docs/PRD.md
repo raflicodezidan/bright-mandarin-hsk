@@ -293,11 +293,11 @@ Berlaku setelah migration `0021_owner_admin_teacher_scope.sql` diterapkan.
 | Role | Bisa | Tidak bisa |
 |---|---|---|
 | `owner` | Menulis/mengubah/menghapus soal, kunci, media soal, PDF tes, duplikat tes, dan materi; mengelola tes, penugasan, pengguna, hasil | - |
-| `admin` | Mengelola tes, penugasan, pengguna, hasil, dan melihat soal | Mengubah/menghapus soal, media soal, PDF tes, duplikat tes, atau materi |
+| `admin` | Mengelola pengguna (murid/guru), penugasan guru-murid, dan hasil; melihat tes dan soal secara read-only | Mengelola tes (buat/ubah/status/hapus/penugasan guru), mengubah/menghapus soal, media soal, PDF tes, duplikat tes, atau materi |
 | `teacher` | Membuka tes yang ditugaskan, membuka materi, melihat hasil murid binaannya | Membuat/mengubah tes atau soal, mengunggah materi |
 | `student` | Mengerjakan tes yang tersedia | Melihat skor, kunci, atau materi |
 
-- Helper RLS: `is_manager()` = owner atau admin; `is_owner()` = owner saja. Semua penulisan soal/media/tes memakai `is_owner()`.
+- Helper RLS: `is_manager()` = owner atau admin; `is_owner()` = owner saja. Semua penulisan soal/media memakai `is_owner()`. Pengelolaan tes (buat, ubah, status, hapus, penugasan guru) juga khusus owner sejak migration `0022_test_management_owner_only.sql`; admin hanya membaca tes lewat policy `tests_manager_select`.
 - Materi berupa PDF, disimpan di bucket privat `materials`, dan hanya dibuka staf melalui route internal `/api/materials/[id]` (tanpa tautan unduhan langsung).
 
 ### Email laporan hasil tes

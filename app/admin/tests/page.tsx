@@ -66,12 +66,14 @@ export default async function AdminTestsPage() {
       <PageHeader
         title="Tes"
         description={
-          isManager
+          isOwner
             ? "Buat, tugaskan, dan kelola seluruh tes HSK."
-            : "Tes yang ditugaskan kepada Anda."
+            : isManager
+              ? "Seluruh tes HSK. Pengelolaan tes hanya oleh owner."
+              : "Tes yang ditugaskan kepada Anda."
         }
         actions={
-          isManager ? (
+          isOwner ? (
             <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
           ) : undefined
         }
@@ -86,12 +88,14 @@ export default async function AdminTestsPage() {
         <EmptyState
           title="Belum ada tes"
           description={
-            isManager
+            isOwner
               ? "Buat tes pertama untuk mulai menambahkan soal."
-              : "Tunggu owner menugaskan tes kepada Anda."
+              : isManager
+                ? "Belum ada tes. Tes baru hanya dapat dibuat oleh owner."
+                : "Tunggu owner menugaskan tes kepada Anda."
           }
           action={
-            isManager ? (
+            isOwner ? (
               <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
             ) : undefined
           }
@@ -160,7 +164,7 @@ export default async function AdminTestsPage() {
                       title: test.title,
                       hasAttempts: (attemptCounts.get(test.id) ?? 0) > 0,
                     }}
-                    canManage={isManager}
+                    canManage={isOwner}
                     canDuplicate={isOwner}
                   />
                 </TableCell>

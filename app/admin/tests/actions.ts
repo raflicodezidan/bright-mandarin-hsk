@@ -3,7 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { getSessionProfile, isManagerRole, isOwnerRole } from "@/lib/auth";
+import { getSessionProfile, isOwnerRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -40,18 +40,6 @@ export type TestActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-async function guardManager(): Promise<{ ok: false; error: string } | null> {
-  const session = await getSessionProfile();
-  if (
-    !session ||
-    !isManagerRole(session.profile.role) ||
-    !session.profile.is_active
-  ) {
-    return { ok: false, error: "Akses ditolak." };
-  }
-  return null;
-}
-
 async function guardOwner(): Promise<{ ok: false; error: string } | null> {
   const session = await getSessionProfile();
   if (!session || !isOwnerRole(session.profile.role) || !session.profile.is_active) {
@@ -69,7 +57,7 @@ function errorMessage(error: { message: string } | null, fallback: string): stri
 export async function createTestAction(
   input: unknown,
 ): Promise<TestActionResult<{ id: string }>> {
-  const denied = await guardManager();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const parsed = testSchema.safeParse(input);
@@ -110,7 +98,7 @@ export async function updateTestAction(input: {
   description: string;
   durationMinutes: number;
 }): Promise<TestActionResult> {
-  const denied = await guardManager();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   if (typeof input.testId !== "string") {
@@ -156,7 +144,7 @@ export async function updateTestAction(input: {
 export async function setTestStatusAction(
   input: unknown,
 ): Promise<TestActionResult> {
-  const denied = await guardManager();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const parsed = testStatusSchema.safeParse(input);
@@ -667,7 +655,7 @@ export async function deleteQuestionAction(
 export async function deleteTestAction(
   testId: string,
 ): Promise<TestActionResult> {
-  const denied = await guardManager();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   if (!/^[0-9a-f-]{36}$/.test(testId)) {
@@ -816,7 +804,7 @@ export async function duplicateTestAction(
 export async function setTestAssignmentsAction(
   input: unknown,
 ): Promise<TestActionResult> {
-  const denied = await guardManager();
+  const denied = await guardOwner();
   if (denied) return denied;
 
   const parsed = setTestAssignmentsSchema.safeParse(input);

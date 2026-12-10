@@ -51,7 +51,7 @@ export default async function TestDetailPage({
   const test = testResult.data;
   if (!test) notFound();
 
-  const canManage = isManager;
+  const canManage = isOwner;
   const questions = questionsResult.data ?? [];
   const attemptCount = attemptsResult.count ?? 0;
   const hasAttempts = attemptCount > 0;
@@ -204,7 +204,7 @@ export default async function TestDetailPage({
           </Card>
         ) : null}
 
-        {isManager ? (
+        {canManage ? (
           <Card
             title="Penugasan guru"
             description="Atur guru yang dapat melihat dan memberikan tes ini."
