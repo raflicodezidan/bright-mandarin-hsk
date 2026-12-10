@@ -99,18 +99,41 @@ function HanziBlankView({
   answer,
   disabled,
   onChange,
+  usedChoiceKeys = new Set<string>(),
 }: {
   config: Config;
   answer: Record<string, unknown>;
   disabled: boolean;
   onChange?: (answer: Record<string, unknown>) => void;
+  usedChoiceKeys?: Set<string>;
 }) {
   const [openPopup, setOpenPopup] = React.useState(false);
+  const [popupAbove, setPopupAbove] = React.useState(false);
   const popupRef = React.useRef<HTMLDivElement>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   const selectedLabel = typeof answer.selectedLabel === "string" ? answer.selectedLabel : null;
   const selectedText = config.choices?.find((c) => c.label === selectedLabel)?.text;
+  // Opsi yang sudah dipilih di soal hanzi_blank lain disembunyikan; huruf
+  // opsi tetap memakai indeks asli agar label A-F tidak berubah.
+  const visibleChoices = (config.choices ?? [])
+    .map((choice, idx) => ({ choice, idx }))
+    .filter(
+      ({ choice }) =>
+        !usedChoiceKeys.has(`${choice.label}::${choice.text}`),
+    );
+
+  function togglePopup() {
+    if (disabled) return;
+    if (!openPopup) {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (rect) {
+        const estimatedHeight = visibleChoices.length * 37 + 12;
+        setPopupAbove(rect.bottom + estimatedHeight > window.innerHeight - 12);
+      }
+    }
+    setOpenPopup((v) => !v);
+  }
 
   // Tutup popup jika klik di luar
   React.useEffect(() => {
@@ -135,85 +158,96 @@ function HanziBlankView({
         Klik kotak kosong untuk memilih kata Hanzi yang tepat.
       </p>
       <div className="relative inline-flex items-center gap-2 font-cjk text-question" lang="zh-Hans">
-        {/* Kotak kosong yang bisa diklik */}
-        <button
-          ref={triggerRef}
-          type="button"
-          disabled={disabled}
-          onClick={() => !disabled && setOpenPopup((v) => !v)}
-          aria-label="Pilih kata Hanzi"
-          aria-expanded={openPopup}
-          className={cn(
-            "relative inline-flex min-w-24 items-center justify-between gap-2 rounded-[3px] border-2 px-3 py-1 font-cjk text-base transition-colors",
-            selectedLabel
-              ? "border-primary bg-primary-subtle text-primary"
-              : "border-border-strong bg-surface text-text-muted hover:border-primary",
-            disabled && "cursor-default opacity-70",
-          )}
-        >
-          <span>{selectedText ?? "___"}</span>
-          {selectedLabel && !disabled ? (
-            <span
-              role="button"
-              aria-label="Hapus pilihan"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange?.({});
-                setOpenPopup(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
+        <span className="relative inline-flex">
+          {/* Kotak kosong yang bisa diklik */}
+          <button
+            ref={triggerRef}
+            type="button"
+            disabled={disabled}
+            onClick={togglePopup}
+            aria-label="Pilih kata Hanzi"
+            aria-expanded={openPopup}
+            className={cn(
+              "relative inline-flex min-w-24 items-center justify-between gap-2 rounded-[3px] border-2 px-3 py-1 font-cjk text-base transition-colors",
+              selectedLabel
+                ? "border-primary bg-primary-subtle text-primary"
+                : "border-border-strong bg-surface text-text-muted hover:border-primary",
+              disabled && "cursor-default opacity-70",
+            )}
+          >
+            <span>{selectedText ?? "___"}</span>
+            {selectedLabel && !disabled ? (
+              <span
+                role="button"
+                aria-label="Hapus pilihan"
+                tabIndex={0}
+                onClick={(e) => {
                   e.stopPropagation();
                   onChange?.({});
                   setOpenPopup(false);
-                }
-              }}
-              className="shrink-0 rounded-sm text-primary hover:text-text"
-            >
-              <X size={12} strokeWidth={2} aria-hidden="true" />
-            </span>
-          ) : null}
-        </button>
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.stopPropagation();
+                    onChange?.({});
+                    setOpenPopup(false);
+                  }
+                }}
+                className="shrink-0 rounded-sm text-primary hover:text-text"
+              >
+                <X size={12} strokeWidth={2} aria-hidden="true" />
+              </span>
+            ) : null}
+          </button>
 
-        {/* Popup pilihan */}
-        {openPopup && !disabled ? (
-          <div
-            ref={popupRef}
-            role="listbox"
-            aria-label="Pilihan kata Hanzi"
-            className="absolute left-0 top-full z-50 mt-1 min-w-48 rounded-[3px] border border-border-strong bg-surface shadow-sm"
-          >
-            <div className="flex flex-col gap-0 py-1">
-              {(config.choices ?? []).map((choice, idx) => {
-                const isSelected = selectedLabel === choice.label;
-                return (
-                  <button
-                    key={choice.label}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    onClick={() => {
-                      onChange?.({ selectedLabel: choice.label });
-                      setOpenPopup(false);
-                    }}
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2 text-left font-cjk text-sm transition-colors",
-                      isSelected
-                        ? "bg-primary-subtle text-primary"
-                        : "hover:bg-surface-muted",
-                    )}
-                  >
-                    <span className="shrink-0 font-mono text-xs text-text-muted">
-                      {letter(idx)}.
-                    </span>
-                    <span lang="zh-Hans">{choice.text}</span>
-                  </button>
-                );
-              })}
+          {/* Popup pilihan */}
+          {openPopup && !disabled ? (
+            <div
+              ref={popupRef}
+              role="listbox"
+              aria-label="Pilihan kata Hanzi"
+              className={cn(
+                "absolute left-0 z-[70] min-w-48 max-w-[calc(100vw-2rem)] rounded-[3px] border border-border-strong bg-surface shadow-sm",
+                popupAbove ? "bottom-full mb-1" : "top-full mt-1",
+              )}
+            >
+              <div className="flex max-h-64 flex-col gap-0 overflow-y-auto py-1">
+                {visibleChoices.length === 0 ? (
+                  <p className="px-3 py-2 text-xs text-text-muted">
+                    Semua pilihan sudah digunakan pada soal lain.
+                  </p>
+                ) : (
+                  visibleChoices.map(({ choice, idx }) => {
+                    const isSelected = selectedLabel === choice.label;
+                    return (
+                      <button
+                        key={choice.label}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          onChange?.({ selectedLabel: choice.label });
+                          setOpenPopup(false);
+                        }}
+                        className={cn(
+                          "flex items-center gap-3 px-3 py-2 text-left font-cjk text-sm transition-colors",
+                          isSelected
+                            ? "bg-primary-subtle text-primary"
+                            : "hover:bg-surface-muted",
+                        )}
+                      >
+                        <span className="shrink-0 font-mono text-xs text-text-muted">
+                          {letter(idx)}.
+                        </span>
+                        <span lang="zh-Hans">{choice.text}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </span>
       </div>
     </div>
   );
@@ -453,6 +487,7 @@ export function PdfQuestionView({
   onChange,
   onChooseOption,
   selectedOptionId,
+  usedChoiceKeys,
 }: {
   question: PdfTakeQuestion;
   answer?: Record<string, unknown>;
@@ -460,6 +495,7 @@ export function PdfQuestionView({
   onChange?: (answer: Record<string, unknown>) => void;
   onChooseOption?: (optionId: string) => void;
   selectedOptionId?: string | null;
+  usedChoiceKeys?: Set<string>;
 }) {
   const config = (question.interactionConfig ?? {}) as Config;
   const overlays = question.pdfOverlays.length > 0 ? question.pdfOverlays : (config.overlays ?? []);
@@ -621,6 +657,7 @@ export function PdfQuestionView({
           answer={answer}
           disabled={disabled}
           onChange={onChange}
+          usedChoiceKeys={usedChoiceKeys}
         />
       ) : null}
 

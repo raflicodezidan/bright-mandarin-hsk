@@ -90,6 +90,35 @@ function normalizeInteractiveAnswer(
   return answer;
 }
 
+function hanziChoiceKey(label: string, text: string): string {
+  return `${label}::${text}`;
+}
+
+/**
+ * Kunci opsi isian Hanzi yang sudah dipilih pada soal hanzi_blank lain.
+ * Bank kata dipakai bersama antar-soal, jadi opsi yang sudah terpakai
+ * disembunyikan dari soal berikutnya (label dan teks harus sama).
+ */
+function usedHanziChoiceKeys(
+  questions: TakeQuestion[],
+  answers: Record<string, Record<string, unknown>>,
+  excludeQuestionId: string,
+): Set<string> {
+  const used = new Set<string>();
+  for (const question of questions) {
+    if (question.id === excludeQuestionId) continue;
+    if (question.questionType !== "hanzi_blank") continue;
+    const label = answers[question.id]?.selectedLabel;
+    if (typeof label !== "string" || label.length === 0) continue;
+    const cfg = question.interactionConfig as {
+      choices?: { label: string; text: string }[];
+    };
+    const text = cfg.choices?.find((choice) => choice.label === label)?.text;
+    if (text !== undefined) used.add(hanziChoiceKey(label, text));
+  }
+  return used;
+}
+
 function Watermark({ name }: { name: string }) {
   return (
     <div
@@ -112,11 +141,13 @@ function InteractiveQuestionView({
   answer,
   disabled,
   onChange,
+  usedChoiceKeys = new Set<string>(),
 }: {
   question: TakeQuestion;
   answer: Record<string, unknown>;
   disabled: boolean;
   onChange: (answer: Record<string, unknown>) => void;
+  usedChoiceKeys?: Set<string>;
 }) {
   const config = question.interactionConfig as {
     leftItems?: { id: string; text: string }[];
@@ -209,10 +240,33 @@ function InteractiveQuestionView({
 
   // ── Hanzi Blank state ───────────────────────────────────────────────────
   const [hanziPopupOpen, setHanziPopupOpen] = React.useState(false);
+  const [hanziPopupAbove, setHanziPopupAbove] = React.useState(false);
   const hanziPopupRef = React.useRef<HTMLDivElement>(null);
   const hanziTriggerRef = React.useRef<HTMLButtonElement>(null);
   const selectedLabel = typeof answer.selectedLabel === "string" ? answer.selectedLabel : null;
   const selectedHanziText = config.choices?.find((c) => c.label === selectedLabel)?.text;
+  // Opsi yang sudah dipilih di soal hanzi_blank lain disembunyikan; huruf
+  // opsi tetap memakai indeks asli agar label A-F tidak berubah.
+  const visibleHanziChoices = (config.choices ?? [])
+    .map((choice, idx) => ({ choice, idx }))
+    .filter(
+      ({ choice }) =>
+        !usedChoiceKeys.has(hanziChoiceKey(choice.label, choice.text)),
+    );
+
+  function toggleHanziPopup() {
+    if (disabled) return;
+    if (!hanziPopupOpen) {
+      const rect = hanziTriggerRef.current?.getBoundingClientRect();
+      if (rect) {
+        const estimatedHeight = visibleHanziChoices.length * 37 + 12;
+        setHanziPopupAbove(
+          rect.bottom + estimatedHeight > window.innerHeight - 12,
+        );
+      }
+    }
+    setHanziPopupOpen((v) => !v);
+  }
 
   React.useEffect(() => {
     if (!hanziPopupOpen) return;
@@ -246,64 +300,75 @@ function InteractiveQuestionView({
           <p className="text-xs text-text-muted">Klik kotak kosong untuk memilih kata Hanzi yang tepat.</p>
           <div className="relative inline-flex items-center gap-2 font-cjk text-question" lang="zh-Hans">
             <span>{question.prompt.split("{{blank}}")[0]}</span>
-            <button
-              ref={hanziTriggerRef}
-              type="button"
-              disabled={disabled}
-              onClick={() => !disabled && setHanziPopupOpen((v) => !v)}
-              aria-label="Pilih kata Hanzi"
-              aria-expanded={hanziPopupOpen}
-              className={cn(
-                "relative inline-flex min-w-24 items-center justify-between gap-2 rounded-[3px] border-2 px-3 py-1 font-cjk text-base transition-colors",
-                selectedLabel
-                  ? "border-primary bg-primary-subtle text-primary"
-                  : "border-border-strong bg-surface text-text-muted hover:border-primary",
-                disabled && "cursor-default opacity-70",
-              )}
-            >
-              <span>{selectedHanziText ?? "___"}</span>
-              {selectedLabel && !disabled ? (
-                <span
-                  role="button"
-                  aria-label="Hapus pilihan"
-                  tabIndex={0}
-                  onClick={(e) => { e.stopPropagation(); onChange({}); setHanziPopupOpen(false); }}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); onChange({}); setHanziPopupOpen(false); } }}
-                  className="shrink-0 rounded-sm text-primary hover:text-text"
-                >
-                  <X size={12} strokeWidth={2} aria-hidden="true" />
-                </span>
-              ) : null}
-            </button>
-            <span>{question.prompt.split("{{blank}}")[1] ?? ""}</span>
-
-            {hanziPopupOpen && !disabled ? (
-              <div
-                ref={hanziPopupRef}
-                role="listbox"
-                aria-label="Pilihan kata Hanzi"
-                className="absolute left-0 top-full z-50 mt-1 min-w-48 rounded-[3px] border border-border-strong bg-surface shadow-sm"
+            <span className="relative inline-flex">
+              <button
+                ref={hanziTriggerRef}
+                type="button"
+                disabled={disabled}
+                onClick={toggleHanziPopup}
+                aria-label="Pilih kata Hanzi"
+                aria-expanded={hanziPopupOpen}
+                className={cn(
+                  "relative inline-flex min-w-24 items-center justify-between gap-2 rounded-[3px] border-2 px-3 py-1 font-cjk text-base transition-colors",
+                  selectedLabel
+                    ? "border-primary bg-primary-subtle text-primary"
+                    : "border-border-strong bg-surface text-text-muted hover:border-primary",
+                  disabled && "cursor-default opacity-70",
+                )}
               >
-                <div className="flex flex-col py-1">
-                  {(config.choices ?? []).map((choice, idx) => (
-                    <button
-                      key={choice.label}
-                      type="button"
-                      role="option"
-                      aria-selected={selectedLabel === choice.label}
-                      onClick={() => { onChange({ selectedLabel: choice.label }); setHanziPopupOpen(false); }}
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2 text-left font-cjk text-sm transition-colors",
-                        selectedLabel === choice.label ? "bg-primary-subtle text-primary" : "hover:bg-surface-muted",
-                      )}
-                    >
-                      <span className="shrink-0 font-mono text-xs text-text-muted">{String.fromCharCode(65 + idx)}.</span>
-                      <span lang="zh-Hans">{choice.text}</span>
-                    </button>
-                  ))}
+                <span>{selectedHanziText ?? "___"}</span>
+                {selectedLabel && !disabled ? (
+                  <span
+                    role="button"
+                    aria-label="Hapus pilihan"
+                    tabIndex={0}
+                    onClick={(e) => { e.stopPropagation(); onChange({}); setHanziPopupOpen(false); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); onChange({}); setHanziPopupOpen(false); } }}
+                    className="shrink-0 rounded-sm text-primary hover:text-text"
+                  >
+                    <X size={12} strokeWidth={2} aria-hidden="true" />
+                  </span>
+                ) : null}
+              </button>
+
+              {hanziPopupOpen && !disabled ? (
+                <div
+                  ref={hanziPopupRef}
+                  role="listbox"
+                  aria-label="Pilihan kata Hanzi"
+                  className={cn(
+                    "absolute left-0 z-[70] min-w-48 max-w-[calc(100vw-2rem)] rounded-[3px] border border-border-strong bg-surface shadow-sm",
+                    hanziPopupAbove ? "bottom-full mb-1" : "top-full mt-1",
+                  )}
+                >
+                  <div className="flex max-h-64 flex-col overflow-y-auto py-1">
+                    {visibleHanziChoices.length === 0 ? (
+                      <p className="px-3 py-2 text-xs text-text-muted">
+                        Semua pilihan sudah digunakan pada soal lain.
+                      </p>
+                    ) : (
+                      visibleHanziChoices.map(({ choice, idx }) => (
+                        <button
+                          key={choice.label}
+                          type="button"
+                          role="option"
+                          aria-selected={selectedLabel === choice.label}
+                          onClick={() => { onChange({ selectedLabel: choice.label }); setHanziPopupOpen(false); }}
+                          className={cn(
+                            "flex items-center gap-3 px-3 py-2 text-left font-cjk text-sm transition-colors",
+                            selectedLabel === choice.label ? "bg-primary-subtle text-primary" : "hover:bg-surface-muted",
+                          )}
+                        >
+                          <span className="shrink-0 font-mono text-xs text-text-muted">{String.fromCharCode(65 + idx)}.</span>
+                          <span lang="zh-Hans">{choice.text}</span>
+                        </button>
+                      ))
+                    )}
+                  </div>
                 </div>
-              </div>
-            ) : null}
+              ) : null}
+            </span>
+            <span>{question.prompt.split("{{blank}}")[1] ?? ""}</span>
           </div>
         </div>
       ) : (
@@ -905,6 +970,11 @@ export function TakeClient({
                       onChange={answerInteractive}
                       onChooseOption={chooseOption}
                       selectedOptionId={answers[current.id] ?? null}
+                      usedChoiceKeys={usedHanziChoiceKeys(
+                        questions,
+                        interactiveAnswers,
+                        current.id,
+                      )}
                     />
                   ) : current.questionType === "multiple_choice" ? (
                     <QuestionView
@@ -927,6 +997,11 @@ export function TakeClient({
                       answer={interactiveAnswers[current.id] ?? {}}
                       disabled={submitting}
                       onChange={answerInteractive}
+                      usedChoiceKeys={usedHanziChoiceKeys(
+                        questions,
+                        interactiveAnswers,
+                        current.id,
+                      )}
                     />
                   )}
               </div>
