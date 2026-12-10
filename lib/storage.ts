@@ -267,31 +267,61 @@ async function collectFiles(
   return out;
 }
 
+function addReferencedPaths(value: unknown, out: Set<string>): void {
+  if (typeof value === "string") {
+    if (/^(audio|images|avatars|pdfs)\//.test(value)) out.add(value);
+  } else if (Array.isArray(value)) {
+    value.forEach((entry) => addReferencedPaths(entry, out));
+  } else if (typeof value === "object" && value !== null) {
+    Object.values(value).forEach((entry) => addReferencedPaths(entry, out));
+  }
+}
+
+async function collectReferencedPaths(
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<Set<string>> {
+  const [questionsResult, testsResult, optionImagesResult, profilesResult] =
+    await Promise.all([
+      admin
+        .from("questions")
+        .select("image_path, audio_path, interaction_config"),
+      admin
+        .from("tests")
+        .select("pdf_path, student_pdf_path, listening_audio_path"),
+      admin.from("question_options").select("image_path"),
+      admin.from("profiles").select("avatar_path"),
+    ]);
+  if (questionsResult.error) throw questionsResult.error;
+  if (testsResult.error) throw testsResult.error;
+  if (optionImagesResult.error) throw optionImagesResult.error;
+  if (profilesResult.error) throw profilesResult.error;
+
+  const referenced = new Set<string>();
+  for (const row of questionsResult.data ?? []) {
+    if (row.image_path) referenced.add(row.image_path);
+    if (row.audio_path) referenced.add(row.audio_path);
+    addReferencedPaths(row.interaction_config, referenced);
+  }
+  for (const row of testsResult.data ?? []) {
+    if (row.pdf_path) referenced.add(row.pdf_path);
+    if (row.student_pdf_path) referenced.add(row.student_pdf_path);
+    if (row.listening_audio_path) referenced.add(row.listening_audio_path);
+  }
+  for (const row of optionImagesResult.data ?? []) {
+    if (row.image_path) referenced.add(row.image_path);
+  }
+  for (const row of profilesResult.data ?? []) {
+    if (row.avatar_path) referenced.add(row.avatar_path);
+  }
+  return referenced;
+}
+
 const cachedStorageFiles = unstable_cache(
   async (): Promise<StorageFile[]> => {
     const admin = createAdminClient();
     const files = await collectFiles(admin, "", 0);
 
-    const [questionsResult, testsResult, optionImagesResult] = await Promise.all([
-      admin.from("questions").select("image_path, audio_path"),
-      admin.from("tests").select("pdf_path, student_pdf_path, listening_audio_path"),
-      admin.from("question_options").select("image_path"),
-    ]);
-    if (questionsResult.error) throw questionsResult.error;
-    if (testsResult.error) throw testsResult.error;
-    if (optionImagesResult.error) throw optionImagesResult.error;
-
-    const referenced = new Set<string>();
-    for (const row of questionsResult.data ?? []) {
-      if (row.image_path) referenced.add(row.image_path);
-      if (row.audio_path) referenced.add(row.audio_path);
-    }
-    for (const row of testsResult.data ?? []) {
-      if (row.pdf_path) referenced.add(row.pdf_path);
-      if (row.student_pdf_path) referenced.add(row.student_pdf_path);
-      if (row.listening_audio_path) referenced.add(row.listening_audio_path);
-    }
-    for (const row of optionImagesResult.data ?? []) if (row.image_path) referenced.add(row.image_path);
+    const referenced = await collectReferencedPaths(admin);
 
     return files
       .map((file) => ({
@@ -328,21 +358,8 @@ export async function deleteStorageFile(
   try {
     const admin = createAdminClient();
 
-    const { data: refs, error: refError } = await admin
-      .from("questions")
-      .select("id")
-      .or(`image_path.eq.${path},audio_path.eq.${path}`)
-      .limit(1);
-    if (refError) throw refError;
-
-    const { data: testRefs, error: testRefError } = await admin
-      .from("tests")
-      .select("id")
-      .or(`pdf_path.eq.${path},student_pdf_path.eq.${path},listening_audio_path.eq.${path}`)
-      .limit(1);
-    if (testRefError) throw testRefError;
-
-    if ((refs && refs.length > 0) || (testRefs && testRefs.length > 0)) {
+    const referenced = await collectReferencedPaths(admin);
+    if (referenced.has(path)) {
       return {
         ok: false,
         error:
@@ -363,6 +380,42 @@ export async function deleteStorageFile(
     return {
       ok: false,
       error: "Gagal menghapus file. Coba lagi.",
+    };
+  }
+}
+
+export async function deleteUnusedStorageFiles(): Promise<
+  | { ok: true; data: { deletedCount: number; freedBytes: number } }
+  | { ok: false; error: string }
+> {
+  try {
+    const admin = createAdminClient();
+    const [files, referenced] = await Promise.all([
+      collectFiles(admin, "", 0),
+      collectReferencedPaths(admin),
+    ]);
+    const unused = files.filter((file) => !referenced.has(file.path));
+
+    let deletedCount = 0;
+    let freedBytes = 0;
+    for (let i = 0; i < unused.length; i += 100) {
+      const batch = unused.slice(i, i + 100);
+      const { error } = await admin.storage
+        .from(STORAGE_BUCKET)
+        .remove(batch.map((file) => file.path));
+      if (error) throw error;
+      deletedCount += batch.length;
+      freedBytes += batch.reduce((sum, file) => sum + file.size, 0);
+    }
+
+    revalidateTag(STORAGE_USAGE_TAG, "max");
+    revalidateTag(STORAGE_FILES_TAG, "max");
+    return { ok: true, data: { deletedCount, freedBytes } };
+  } catch (error) {
+    console.error("[storage] gagal membersihkan file tak terpakai", error);
+    return {
+      ok: false,
+      error: "Gagal membersihkan file tak terpakai. Coba lagi.",
     };
   }
 }

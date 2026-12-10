@@ -13,7 +13,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { DeleteStorageFileButton } from "@/components/admin/storage/delete-storage-file-button";
-import { requireAdmin } from "@/lib/auth";
+import { CleanupUnusedButton } from "@/components/admin/storage/cleanup-unused-button";
+import { isOwnerRole, requireAdmin } from "@/lib/auth";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { getStorageUsage } from "@/lib/storage-usage";
 import { listStorageFiles } from "@/lib/storage";
@@ -21,7 +22,8 @@ import { listStorageFiles } from "@/lib/storage";
 export const metadata = { title: "Penyimpanan" };
 
 export default async function StoragePage() {
-  await requireAdmin();
+  const profile = await requireAdmin();
+  const isOwner = isOwnerRole(profile.role);
 
   const [usage, files] = await Promise.all([
     getStorageUsage(),
@@ -36,12 +38,15 @@ export default async function StoragePage() {
         title="Penyimpanan"
         description="Kelola file media yang disimpan di Supabase Storage."
         actions={
-          <Link
-            href="/admin"
-            className="text-xs text-primary underline-offset-2 hover:underline"
-          >
-            Kembali ke dashboard
-          </Link>
+          <>
+            {isOwner ? <CleanupUnusedButton /> : null}
+            <Link
+              href="/admin"
+              className="text-xs text-primary underline-offset-2 hover:underline"
+            >
+              Kembali ke dashboard
+            </Link>
+          </>
         }
       />
 
