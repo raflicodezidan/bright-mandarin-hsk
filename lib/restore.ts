@@ -14,6 +14,15 @@ export type RestoreResult = {
 
 type JsonRecord = Record<string, unknown>;
 
+const UPLOAD_CONCURRENCY = 8;
+const QUESTION_TYPES = new Set([
+  "multiple_choice",
+  "matching",
+  "hanzi_blank",
+  "rearrange_sentence",
+  "writing",
+]);
+
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -32,9 +41,9 @@ function collectStrings(value: unknown, out: Set<string>): void {
   if (typeof value === "string") {
     out.add(value);
   } else if (Array.isArray(value)) {
-    for (const entry of value) collectStrings(entry, out);
+    value.forEach((entry) => collectStrings(entry, out));
   } else if (isRecord(value)) {
-    for (const entry of Object.values(value)) collectStrings(entry, out);
+    Object.values(value).forEach((entry) => collectStrings(entry, out));
   }
 }
 
@@ -85,8 +94,9 @@ function contentTypeFor(path: string): string {
 /**
  * Memulihkan bank soal dari arsip ZIP hasil buildQuestionBankBackup.
  * Tes hasil pulihan selalu dibuat sebagai draf dengan ID baru; file media
- * diunggah ulang dengan path baru dan semua referensinya dipetakan ulang.
- * Riwayat pengerjaan tidak ikut terpulihkan karena memang tidak masuk backup.
+ * diunggah ulang (paralel) dengan path baru dan semua referensinya dipetakan
+ * ulang. Soal/opsi/kunci dimasukkan sekaligus per batch. Riwayat pengerjaan
+ * yang ikut terarsip di ZIP tidak dimasukkan kembali ke database.
  */
 export async function restoreQuestionBankBackup(
   zipBuffer: ArrayBuffer,
@@ -109,7 +119,6 @@ export async function restoreQuestionBankBackup(
 
   const admin = createAdminClient();
 
-  // Petakan ID tes lama ke baru lebih dulu agar path PDF bisa disesuaikan.
   const testIdMap = new Map<string, string>();
   for (const test of exportedTests) {
     const oldId = asString(test.id);
@@ -134,36 +143,54 @@ export async function restoreQuestionBankBackup(
     .filter((path) => mediaLike(path) && !zipMedia.has(path))
     .sort();
 
-  const pathMap = new Map<string, string>();
-  let mediaCount = 0;
-  for (const oldPath of referencedMedia) {
-    const entry = zipMedia.get(oldPath);
-    if (!entry) continue;
+  function newStoragePath(oldPath: string): string {
     const ext = oldPath.split(".").pop()?.toLowerCase() ?? "bin";
-    let newPath: string;
     const pdfMatch = /^pdfs\/([0-9a-f-]{36})\//i.exec(oldPath);
     if (pdfMatch) {
       const mappedTestId = testIdMap.get(pdfMatch[1]) ?? randomUUID();
-      newPath = `pdfs/${mappedTestId}/${randomUUID()}.${ext}`;
-    } else {
-      const folder = oldPath.split("/")[0];
-      newPath = `${folder}/${randomUUID()}.${ext}`;
+      return `pdfs/${mappedTestId}/${randomUUID()}.${ext}`;
     }
-    const bytes = await entry.async("uint8array");
-    const uploaded = await admin.storage
-      .from(STORAGE_BUCKET)
-      .upload(newPath, bytes, {
-        contentType: contentTypeFor(oldPath),
-        upsert: false,
-      });
-    if (uploaded.error) {
-      throw new Error(
-        `Gagal mengunggah media ${oldPath}: ${uploaded.error.message}`,
-      );
-    }
-    pathMap.set(oldPath, newPath);
-    mediaCount += 1;
+    const folder = oldPath.split("/")[0];
+    return `${folder}/${randomUUID()}.${ext}`;
   }
+
+  const pathMap = new Map<string, string>();
+  let mediaCount = 0;
+  let cursor = 0;
+  async function uploadWorker(): Promise<void> {
+    while (cursor < referencedMedia.length) {
+      const oldPath = referencedMedia[cursor];
+      cursor += 1;
+      const entry = zipMedia.get(oldPath);
+      if (!entry) continue;
+      const newPath = newStoragePath(oldPath);
+      const bytes = await entry.async("uint8array");
+      const uploaded = await admin.storage
+        .from(STORAGE_BUCKET)
+        .upload(newPath, bytes, {
+          contentType: contentTypeFor(oldPath),
+          upsert: false,
+        });
+      if (uploaded.error) {
+        throw new Error(
+          `Gagal mengunggah media ${oldPath}: ${uploaded.error.message}`,
+        );
+      }
+      pathMap.set(oldPath, newPath);
+      mediaCount += 1;
+    }
+  }
+  await Promise.all(
+    Array.from(
+      {
+        length: Math.min(
+          UPLOAD_CONCURRENCY,
+          Math.max(referencedMedia.length, 1),
+        ),
+      },
+      () => uploadWorker(),
+    ),
+  );
 
   replaceStrings(exportedTests, pathMap);
 
@@ -203,83 +230,131 @@ export async function restoreQuestionBankBackup(
       const rawQuestions = Array.isArray(test.questions)
         ? test.questions.filter(isRecord)
         : [];
-      let positionFallback = 0;
-      for (const question of rawQuestions) {
-        positionFallback += 1;
+
+      type OptionPlan = {
+        oldOptionId: string | null;
+        newOptionId: string;
+        row: {
+          id: string;
+          question_id: string;
+          label: string;
+          text: string;
+          image_path: string | null;
+        };
+      };
+
+      const questionRows: {
+        id: string;
+        test_id: string;
+        section: "listening" | "reading";
+        position: number;
+        prompt: string;
+        question_type:
+          | "multiple_choice"
+          | "matching"
+          | "hanzi_blank"
+          | "rearrange_sentence"
+          | "writing";
+        interaction_config: Json;
+        image_path: string | null;
+        audio_path: string | null;
+        weight: number;
+      }[] = [];
+      const optionPlansByQuestion = new Map<string, OptionPlan[]>();
+
+      rawQuestions.forEach((question, positionIndex) => {
         const newQuestionId = randomUUID();
         const rawType = asString(question.question_type);
         const questionType =
-          rawType === "matching" ||
-          rawType === "hanzi_blank" ||
-          rawType === "rearrange_sentence" ||
-          rawType === "writing"
-            ? rawType
+          rawType && QUESTION_TYPES.has(rawType)
+            ? (rawType as (typeof questionRows)[number]["question_type"])
             : "multiple_choice";
 
-        const inserted = await admin
-          .from("questions")
-          .insert({
-            id: newQuestionId,
-            test_id: newTestId,
-            section:
-              question.section === "listening" ? "listening" : "reading",
-            position: Math.max(1, asNumber(question.position, positionFallback)),
-            prompt: asString(question.prompt) ?? "",
-            question_type: questionType,
-            interaction_config: (isRecord(question.interaction_config)
-              ? question.interaction_config
-              : {}) as Json,
-            image_path: asString(question.image_path),
-            audio_path: asString(question.audio_path),
-            weight: Math.max(1, asNumber(question.weight, 1)),
-          })
-          .select("id")
-          .single();
-        if (inserted.error || !inserted.data) {
-          throw new Error(
-            `Gagal memulihkan soal: ${inserted.error?.message ?? "tidak diketahui"}`,
-          );
-        }
-        questionCount += 1;
+        questionRows.push({
+          id: newQuestionId,
+          test_id: newTestId,
+          section: question.section === "listening" ? "listening" : "reading",
+          position: Math.max(
+            1,
+            asNumber(question.position, positionIndex + 1),
+          ),
+          prompt: asString(question.prompt) ?? "",
+          question_type: questionType,
+          interaction_config: (isRecord(question.interaction_config)
+            ? question.interaction_config
+            : {}) as Json,
+          image_path: asString(question.image_path),
+          audio_path: asString(question.audio_path),
+          weight: Math.max(1, asNumber(question.weight, 1)),
+        });
 
-        const optionIdMap = new Map<string, string>();
         const rawOptions = Array.isArray(question.question_options)
           ? question.question_options.filter(isRecord)
           : [];
-        for (let index = 0; index < rawOptions.length; index += 1) {
-          const option = rawOptions[index];
+        const plans: OptionPlan[] = rawOptions.map((option, index) => {
           const newOptionId = randomUUID();
-          const oldOptionId = asString(option.id);
-          if (oldOptionId) optionIdMap.set(oldOptionId, newOptionId);
-          const optInsert = await admin.from("question_options").insert({
-            id: newOptionId,
-            question_id: newQuestionId,
-            label: asString(option.label)?.slice(0, 1) ?? String.fromCharCode(65 + index),
-            text: asString(option.text) ?? "",
-            image_path: asString(option.image_path),
-          });
-          if (optInsert.error) {
-            throw new Error(
-              `Gagal memulihkan opsi soal: ${optInsert.error.message}`,
-            );
-          }
+          return {
+            oldOptionId: asString(option.id),
+            newOptionId,
+            row: {
+              id: newOptionId,
+              question_id: newQuestionId,
+              label:
+                asString(option.label)?.slice(0, 1) ??
+                String.fromCharCode(65 + index),
+              text: asString(option.text) ?? "",
+              image_path: asString(option.image_path),
+            },
+          };
+        });
+        optionPlansByQuestion.set(newQuestionId, plans);
+      });
+
+      if (questionRows.length > 0) {
+        const inserted = await admin.from("questions").insert(questionRows);
+        if (inserted.error) {
+          throw new Error(
+            `Gagal memulihkan soal: ${inserted.error.message}`,
+          );
         }
+        questionCount += questionRows.length;
+      }
+
+      const optionRows = [...optionPlansByQuestion.values()].flatMap(
+        (plans) => plans.map((plan) => plan.row),
+      );
+      if (optionRows.length > 0) {
+        const inserted = await admin
+          .from("question_options")
+          .insert(optionRows);
+        if (inserted.error) {
+          throw new Error(
+            `Gagal memulihkan opsi soal: ${inserted.error.message}`,
+          );
+        }
+      }
+
+      const answerKeyRows: {
+        question_id: string;
+        correct_option_id: string;
+      }[] = [];
+      const interactiveKeyRows: { question_id: string; answer: Json }[] = [];
+      rawQuestions.forEach((question, index) => {
+        const newQuestionId = questionRows[index].id;
+        const plans = optionPlansByQuestion.get(newQuestionId) ?? [];
 
         if (isRecord(question.answer_keys)) {
-          const oldCorrectId = asString(question.answer_keys.correct_option_id);
-          const mappedCorrectId = oldCorrectId
-            ? optionIdMap.get(oldCorrectId)
-            : undefined;
-          if (mappedCorrectId) {
-            const keyInsert = await admin.from("answer_keys").insert({
+          const oldCorrectId = asString(
+            question.answer_keys.correct_option_id,
+          );
+          const mapped = plans.find(
+            (plan) => plan.oldOptionId === oldCorrectId,
+          );
+          if (oldCorrectId && mapped) {
+            answerKeyRows.push({
               question_id: newQuestionId,
-              correct_option_id: mappedCorrectId,
+              correct_option_id: mapped.newOptionId,
             });
-            if (keyInsert.error) {
-              throw new Error(
-                `Gagal memulihkan kunci jawaban: ${keyInsert.error.message}`,
-              );
-            }
           }
         }
 
@@ -287,17 +362,31 @@ export async function restoreQuestionBankBackup(
           isRecord(question.interactive_answer_keys) &&
           isRecord(question.interactive_answer_keys.answer)
         ) {
-          const keyInsert = await admin
-            .from("interactive_answer_keys")
-            .insert({
-              question_id: newQuestionId,
-              answer: question.interactive_answer_keys.answer as Json,
-            });
-          if (keyInsert.error) {
-            throw new Error(
-              `Gagal memulihkan kunci interaktif: ${keyInsert.error.message}`,
-            );
-          }
+          interactiveKeyRows.push({
+            question_id: newQuestionId,
+            answer: question.interactive_answer_keys.answer as Json,
+          });
+        }
+      });
+
+      if (answerKeyRows.length > 0) {
+        const inserted = await admin
+          .from("answer_keys")
+          .insert(answerKeyRows);
+        if (inserted.error) {
+          throw new Error(
+            `Gagal memulihkan kunci jawaban: ${inserted.error.message}`,
+          );
+        }
+      }
+      if (interactiveKeyRows.length > 0) {
+        const inserted = await admin
+          .from("interactive_answer_keys")
+          .insert(interactiveKeyRows);
+        if (inserted.error) {
+          throw new Error(
+            `Gagal memulihkan kunci interaktif: ${inserted.error.message}`,
+          );
         }
       }
     }
