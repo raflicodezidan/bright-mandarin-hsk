@@ -461,6 +461,7 @@ export type Database = {
           recipient_role: string;
           recipient_email: string;
           recipient_name: string;
+          round: number;
           status: string;
           attempts: number;
           last_error: string | null;
@@ -474,6 +475,7 @@ export type Database = {
           recipient_role: string;
           recipient_email: string;
           recipient_name?: string;
+          round?: number;
           status?: string;
           attempts?: number;
           last_error?: string | null;
@@ -487,6 +489,7 @@ export type Database = {
           recipient_role?: string;
           recipient_email?: string;
           recipient_name?: string;
+          round?: number;
           status?: string;
           attempts?: number;
           last_error?: string | null;

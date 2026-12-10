@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { getSessionProfile, isStaffRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { databaseErrorMessage } from "@/lib/errors";
+import { processResultEmails } from "@/lib/result-email";
 
 const attemptIdSchema = z.string().uuid();
 
@@ -65,6 +67,42 @@ export async function setManualScoreAction(
   }
 
   const supabase = await createClient();
+  const gradedAttemptId = parsed.data.attemptId;
+
+  async function essayCompletion() {
+    const { data: att } = await supabase
+      .from("attempts")
+      .select("test_id")
+      .eq("id", gradedAttemptId)
+      .maybeSingle();
+    if (!att) return { hasWriting: false, allGraded: false };
+
+    const { data: qs } = await supabase
+      .from("questions")
+      .select("id")
+      .eq("test_id", att.test_id)
+      .eq("question_type", "writing");
+    const ids = (qs ?? []).map((q) => q.id);
+    if (ids.length === 0) return { hasWriting: false, allGraded: true };
+
+    const { data: ans } = await supabase
+      .from("attempt_answers")
+      .select("question_id, manual_points")
+      .eq("attempt_id", gradedAttemptId)
+      .in("question_id", ids);
+    const graded = new Set(
+      (ans ?? [])
+        .filter((a) => a.manual_points !== null)
+        .map((a) => a.question_id),
+    );
+    return {
+      hasWriting: true,
+      allGraded: ids.every((id) => graded.has(id)),
+    };
+  }
+
+  const beforeCompletion = await essayCompletion();
+
   const { error } = await supabase.rpc("set_manual_answer_score", {
     p_attempt_id: parsed.data.attemptId,
     p_question_id: parsed.data.questionId,
@@ -76,6 +114,15 @@ export async function setManualScoreAction(
       ok: false,
       error: databaseErrorMessage(error, "Gagal menyimpan poin manual."),
     };
+  }
+
+  // Transisi terakhir menuju semua karangan dinilai: kirim laporan final
+  // (putaran 2) berisi skor akhir. Email awal tetap dikirim saat submit.
+  if (beforeCompletion.hasWriting && !beforeCompletion.allGraded) {
+    const afterCompletion = await essayCompletion();
+    if (afterCompletion.allGraded) {
+      after(() => processResultEmails(parsed.data.attemptId, 2));
+    }
   }
 
   revalidatePath("/admin/monitoring");

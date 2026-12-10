@@ -20,6 +20,7 @@ type OutboxRow = {
   recipient_email: string;
   recipient_name: string;
   recipient_role: string;
+  round: number;
   attempts: number;
 };
 
@@ -113,6 +114,7 @@ async function collectRecipients(studentId: string): Promise<Recipient[]> {
  */
 export async function queueResultEmails(
   attemptId: string,
+  round = 1,
 ): Promise<{ queued: number }> {
   const admin = createAdminClient();
 
@@ -132,12 +134,13 @@ export async function queueResultEmails(
     recipient_role: recipient.role,
     recipient_email: recipient.email,
     recipient_name: recipient.name,
+    round,
   }));
 
   const { error } = await admin
     .from("result_email_outbox")
     .upsert(rows, {
-      onConflict: "attempt_id,recipient_email",
+      onConflict: "attempt_id,recipient_email,round",
       ignoreDuplicates: true,
     });
 
@@ -181,10 +184,14 @@ async function markFailed(
     .eq("id", outboxId);
 }
 
-function emailContent(pdf: ResultPdf): { subject: string; text: string; html: string } {
-  const subject = `Hasil tes ${pdf.testTitle} - ${pdf.studentName}`;
+function emailContent(pdf: ResultPdf, round = 1): { subject: string; text: string; html: string } {
+  const isFinal = round > 1;
+  const subject = `${isFinal ? "Hasil final tes" : "Hasil tes"} ${pdf.testTitle} - ${pdf.studentName}`;
   const score =
     pdf.percentage === null ? "-" : `${pdf.percentage}%`;
+  const note = isFinal
+    ? "Ini laporan final setelah koreksi manual selesai. PDF terlampir berisi ringkasan, rincian jawaban murid, dan kunci jawaban."
+    : "PDF terlampir berisi ringkasan, rincian jawaban murid, dan kunci jawaban. Soal karangan yang belum dinilai ditandai \"Belum dinilai\" dan akan dikirim laporan final setelah dikoreksi manual.";
 
   const text = [
     "Laporan Hasil Tes HSK",
@@ -194,7 +201,7 @@ function emailContent(pdf: ResultPdf): { subject: string; text: string; html: st
     `Status: ${pdf.statusLabel}`,
     `Nilai: ${score}`,
     "",
-    "PDF terlampir berisi ringkasan, rincian jawaban murid, dan kunci jawaban.",
+    note,
   ].join("\n");
 
   const html = `
@@ -204,7 +211,7 @@ function emailContent(pdf: ResultPdf): { subject: string; text: string; html: st
       <p style="margin:0 0 8px">Tes: <strong>${escapeHtml(pdf.testTitle)}</strong> · HSK ${pdf.testLevel}</p>
       <p style="margin:0 0 8px">Status: ${escapeHtml(pdf.statusLabel)}</p>
       <p style="margin:0 0 16px">Nilai: <strong>${score}</strong></p>
-      <p style="margin:0;color:#52525b">PDF terlampir berisi ringkasan, rincian jawaban murid, dan kunci jawaban.</p>
+      <p style="margin:0;color:#52525b">${escapeHtml(note)}</p>
     </div>
   `.trim();
 
@@ -225,7 +232,7 @@ function escapeHtml(value: string): string {
  * status `sending` agar dua pemanggilan bersamaan tidak mengirim dua kali.
  * PDF dibuat sekali lalu dilampirkan ke semua penerima.
  */
-export async function sendPendingResultEmails(attemptId: string): Promise<{
+export async function sendPendingResultEmails(attemptId: string, round?: number): Promise<{
   sent: number;
   failed: number;
 }> {
@@ -239,13 +246,18 @@ export async function sendPendingResultEmails(attemptId: string): Promise<{
     return { sent: 0, failed: 0 };
   }
 
-  const claim = await admin
+  let claimQuery = admin
     .from("result_email_outbox")
     .update({ status: "sending" })
     .eq("attempt_id", attemptId)
     .in("status", ["pending", "failed"])
-    .lt("attempts", MAX_ATTEMPTS)
-    .select("id, recipient_email, recipient_name, recipient_role, attempts");
+    .lt("attempts", MAX_ATTEMPTS);
+  if (round !== undefined) {
+    claimQuery = claimQuery.eq("round", round);
+  }
+  const claim = await claimQuery.select(
+    "id, recipient_email, recipient_name, recipient_role, round, attempts",
+  );
 
   const rows = (claim.data ?? []) as OutboxRow[];
   if (rows.length === 0) return { sent: 0, failed: 0 };
@@ -258,7 +270,7 @@ export async function sendPendingResultEmails(attemptId: string): Promise<{
     return { sent: 0, failed: rows.length };
   }
 
-  const content = emailContent(pdf.data);
+  const content = emailContent(pdf.data, round ?? rows[0]?.round ?? 1);
   const attachment = {
     filename: pdf.data.fileName,
     content: Buffer.from(pdf.data.bytes),
@@ -296,10 +308,10 @@ export async function sendPendingResultEmails(attemptId: string): Promise<{
  * Titik masuk tunggal untuk dipanggil dari `after()` setelah attempt selesai.
  * Semua error ditelan dan dicatat agar tidak memengaruhi respons ke murid.
  */
-export async function processResultEmails(attemptId: string): Promise<void> {
+export async function processResultEmails(attemptId: string, round = 1): Promise<void> {
   try {
-    await queueResultEmails(attemptId);
-    await sendPendingResultEmails(attemptId);
+    await queueResultEmails(attemptId, round);
+    await sendPendingResultEmails(attemptId, round);
   } catch (error) {
     console.error("[result-email] proses gagal", attemptId, error);
   }
@@ -331,25 +343,30 @@ export async function retryPendingResultEmails(): Promise<{
 
   const pending = await admin
     .from("result_email_outbox")
-    .select("attempt_id")
+    .select("attempt_id, round")
     .in("status", ["pending", "failed"])
     .lt("attempts", MAX_ATTEMPTS)
     .order("created_at", { ascending: true })
     .limit(100);
 
-  const attemptIds = [
-    ...new Set((pending.data ?? []).map((row) => row.attempt_id)),
-  ].slice(0, RETRY_BATCH_ATTEMPTS);
+  const pairKeys = new Map<string, { attemptId: string; round: number }>();
+  for (const row of pending.data ?? []) {
+    const key = `${row.attempt_id}:${row.round}`;
+    if (!pairKeys.has(key)) {
+      pairKeys.set(key, { attemptId: row.attempt_id, round: row.round });
+    }
+  }
+  const pairs = [...pairKeys.values()].slice(0, RETRY_BATCH_ATTEMPTS);
 
   let sent = 0;
   let failed = 0;
 
-  for (const attemptId of attemptIds) {
-    await queueResultEmails(attemptId);
-    const result = await sendPendingResultEmails(attemptId);
+  for (const pair of pairs) {
+    await queueResultEmails(pair.attemptId, pair.round);
+    const result = await sendPendingResultEmails(pair.attemptId, pair.round);
     sent += result.sent;
     failed += result.failed;
   }
 
-  return { processed: attemptIds.length, sent, failed };
+  return { processed: pairs.length, sent, failed };
 }
