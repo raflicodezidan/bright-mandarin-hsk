@@ -651,6 +651,14 @@ export type Database = {
           total_count: number;
         }[];
       };
+      get_test_list_stats: {
+        Args: { p_test_ids: string[] };
+        Returns: {
+          test_id: string;
+          question_count: number;
+          attempt_count: number;
+        }[];
+      };
       get_student_tests: {
         Args: Record<string, never>;
         Returns: {

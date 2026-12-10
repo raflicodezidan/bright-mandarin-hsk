@@ -59,21 +59,22 @@ export default async function OwnerMonitoringPage() {
 
   const MAX_MONITORING_ATTEMPTS = 10000;
 
-  const teachersResult = await supabase
-    .from("profiles")
-    .select("id, full_name, username, avatar_path, is_active")
-    .eq("role", "teacher")
-    .order("is_active", { ascending: false })
-    .order("full_name", { ascending: true })
-    .limit(500);
+  const [teachersResult, assignmentsResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, username, avatar_path, is_active")
+      .eq("role", "teacher")
+      .order("is_active", { ascending: false })
+      .order("full_name", { ascending: true })
+      .limit(500),
+    supabase
+      .from("teacher_students")
+      .select("teacher_id, student_id, assigned_at")
+      .is("ended_at", null)
+      .limit(10000),
+  ]);
 
   const teachers = teachersResult.data ?? [];
-
-  const assignmentsResult = await supabase
-    .from("teacher_students")
-    .select("teacher_id, student_id, assigned_at")
-    .is("ended_at", null)
-    .limit(10000);
 
   const assignments = assignmentsResult.data ?? [];
   const studentIds = Array.from(new Set(assignments.map((item) => item.student_id)));

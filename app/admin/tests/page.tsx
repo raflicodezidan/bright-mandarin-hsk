@@ -24,33 +24,36 @@ export default async function AdminTestsPage() {
   const isOwner = isOwnerRole(profile.role);
   const supabase = await createClient();
 
-  const [testsResult, questionsResult, attemptsResult] = await Promise.all([
-    supabase
-      .from("tests")
-      .select("id, title, level, duration_minutes, status, created_by, updated_at")
-      .order("updated_at", { ascending: false }),
-    supabase.from("questions").select("test_id"),
-    supabase.from("attempts").select("test_id"),
+  const testsResult = await supabase
+    .from("tests")
+    .select("id, title, level, duration_minutes, status, created_by, updated_at")
+    .order("updated_at", { ascending: false });
+
+  const tests = testsResult.data ?? [];
+  const testIds = tests.map((test) => test.id);
+  const [statsResult, creatorsResult] = await Promise.all([
+    testIds.length > 0
+      ? supabase.rpc("get_test_list_stats", { p_test_ids: testIds })
+      : Promise.resolve({ data: [] }),
+    isManager
+      ? supabase
+          .from("profiles")
+          .select("id, full_name")
+          .in("role", ["owner", "admin", "teacher"])
+      : Promise.resolve({ data: [] }),
   ]);
 
-  const questionCounts = new Map<string, number>();
-  for (const row of questionsResult.data ?? []) {
-    questionCounts.set(row.test_id, (questionCounts.get(row.test_id) ?? 0) + 1);
-  }
-
-  const attemptCounts = new Map<string, number>();
-  for (const row of attemptsResult.data ?? []) {
-    attemptCounts.set(row.test_id, (attemptCounts.get(row.test_id) ?? 0) + 1);
-  }
+  const questionCounts = new Map(
+    (statsResult.data ?? []).map((row) => [row.test_id, row.question_count]),
+  );
+  const attemptCounts = new Map(
+    (statsResult.data ?? []).map((row) => [row.test_id, row.attempt_count]),
+  );
 
   let creatorNames = new Map<string, string>([
     [profile.id, profile.full_name],
   ]);
   if (isManager) {
-    const creatorsResult = await supabase
-      .from("profiles")
-      .select("id, full_name")
-      .in("role", ["owner", "admin", "teacher"]);
     creatorNames = new Map(
       (creatorsResult.data ?? []).map((creator) => [
         creator.id,
@@ -58,8 +61,6 @@ export default async function AdminTestsPage() {
       ]),
     );
   }
-
-  const tests = testsResult.data ?? [];
 
   return (
     <>

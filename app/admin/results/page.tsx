@@ -53,44 +53,19 @@ export default async function ResultsPage({
   const filters = parseResultFilters(params);
   const supabase = await createClient();
 
-  const [studentsResult, testsResult, teachersResult, assignmentsResult] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id, full_name, username")
-        .eq("role", "student")
-        .order("full_name")
-        .limit(1000),
-      supabase
-        .from("tests")
-        .select("id, title, level")
-        .order("created_at", { ascending: false })
-        .limit(500),
-      supabase
-        .from("profiles")
-        .select("id, full_name")
-        .eq("role", "teacher")
-        .order("full_name")
-        .limit(500),
-      supabase
-        .from("teacher_students")
-        .select("student_id, teacher_id")
-        .is("ended_at", null)
-        .limit(10000),
-    ]);
-
-  const teacherNames = new Map(
-    (teachersResult.data ?? []).map((teacher) => [
-      teacher.id,
-      teacher.full_name,
-    ]),
-  );
-  const teacherByStudent = new Map(
-    (assignmentsResult.data ?? []).map((assignment) => [
-      assignment.student_id,
-      assignment.teacher_id,
-    ]),
-  );
+  const [studentsResult, testsResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name, username")
+      .eq("role", "student")
+      .order("full_name")
+      .limit(1000),
+    supabase
+      .from("tests")
+      .select("id, title, level")
+      .order("created_at", { ascending: false })
+      .limit(500),
+  ]);
 
   const students = studentsResult.data ?? [];
   const tests = testsResult.data ?? [];
@@ -139,6 +114,35 @@ export default async function ResultsPage({
   const attempts = data ?? [];
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const pageStudentIds = [...new Set(attempts.map((attempt) => attempt.student_id))];
+  const [teachersResult, assignmentsResult] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("id, full_name")
+      .eq("role", "teacher")
+      .order("full_name")
+      .limit(500),
+    pageStudentIds.length > 0
+      ? supabase
+          .from("teacher_students")
+          .select("student_id, teacher_id")
+          .in("student_id", pageStudentIds)
+          .is("ended_at", null)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const teacherNames = new Map(
+    (teachersResult.data ?? []).map((teacher) => [
+      teacher.id,
+      teacher.full_name,
+    ]),
+  );
+  const teacherByStudent = new Map(
+    (assignmentsResult.data ?? []).map((assignment) => [
+      assignment.student_id,
+      assignment.teacher_id,
+    ]),
+  );
 
   function hrefForPage(nextPage: number): string {
     const next = resultFilterQuery(filters);

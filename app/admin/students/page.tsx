@@ -55,19 +55,22 @@ export default async function StudentsPage({
 
   const supabase = await createClient();
 
-  const [teachersResult, assignmentsResult] = await Promise.all([
+  const [teachersResult, filterAssignmentsResult] = await Promise.all([
     isManager
       ? supabase
           .from("profiles")
           .select("id, full_name, is_active")
-    .eq("role", "teacher")
-    .eq("is_active", true)
+          .eq("role", "teacher")
+          .eq("is_active", true)
           .order("full_name")
       : Promise.resolve({ data: [] }),
-    supabase
-      .from("teacher_students")
-      .select("student_id, teacher_id")
-      .is("ended_at", null),
+    teacherFilter
+      ? supabase
+          .from("teacher_students")
+          .select("student_id, teacher_id")
+          .eq("teacher_id", teacherFilter)
+          .is("ended_at", null)
+      : Promise.resolve({ data: [] }),
   ]);
 
   const teacherNames = new Map(
@@ -78,10 +81,7 @@ export default async function StudentsPage({
   );
   if (!isManager) teacherNames.set(profile.id, profile.full_name);
 
-  const assignments = assignmentsResult.data ?? [];
-  const teacherByStudent = new Map(
-    assignments.map((assignment) => [assignment.student_id, assignment.teacher_id]),
-  );
+  const filterAssignments = filterAssignmentsResult.data ?? [];
 
   let query = supabase
     .from("profiles")
@@ -94,9 +94,7 @@ export default async function StudentsPage({
   if (status === "active") query = query.eq("is_active", true);
   if (status === "inactive") query = query.eq("is_active", false);
   if (teacherFilter) {
-    const ids = assignments
-      .filter((assignment) => assignment.teacher_id === teacherFilter)
-      .map((assignment) => assignment.student_id);
+    const ids = filterAssignments.map((assignment) => assignment.student_id);
     query =
       ids.length === 0
         ? query.eq("id", NO_MATCH_ID)
@@ -111,6 +109,25 @@ export default async function StudentsPage({
   const students = data ?? [];
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const pageAssignmentsResult = teacherFilter
+    ? { data: filterAssignments }
+    : students.length > 0
+      ? await supabase
+          .from("teacher_students")
+          .select("student_id, teacher_id")
+          .in(
+            "student_id",
+            students.map((student) => student.id),
+          )
+          .is("ended_at", null)
+      : { data: [] };
+  const teacherByStudent = new Map(
+    (pageAssignmentsResult.data ?? []).map((assignment) => [
+      assignment.student_id,
+      assignment.teacher_id,
+    ]),
+  );
 
   function hrefForPage(nextPage: number): string {
     const search = new URLSearchParams();

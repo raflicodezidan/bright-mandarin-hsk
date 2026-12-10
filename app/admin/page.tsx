@@ -29,7 +29,7 @@ export default async function AdminDashboardPage() {
 
   await supabase.rpc("finalize_expired_attempts");
 
-  const [students, openTests, inProgress, finishedToday, latest, storage] =
+  const [students, openTests, inProgress, finishedToday, latest, storage, teacherKpis] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -58,13 +58,10 @@ export default async function AdminDashboardPage() {
         .order("started_at", { ascending: false })
         .limit(10),
       isManager ? getStorageUsage() : Promise.resolve(null),
+      isManager ? supabase.rpc("owner_teacher_kpis") : Promise.resolve(null),
     ]);
 
   const rows = latest.data ?? [];
-
-  const teacherKpis = isManager
-    ? await supabase.rpc("owner_teacher_kpis")
-    : null;
   const activeTeachers = (teacherKpis?.data ?? []).filter(
     (teacher) => teacher.is_active,
   );
