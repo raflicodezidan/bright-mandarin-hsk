@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import {
   deleteTestAction,
   duplicateTestAction,
+  setTestStatusAction,
 } from "@/app/admin/tests/actions";
 
 export type TestRow = {
@@ -35,6 +36,7 @@ export function TestRowActions({
     null,
   );
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [permanentConfirmed, setPermanentConfirmed] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
   const menuRef = React.useRef<HTMLDivElement | null>(null);
   const menuContentRef = React.useRef<HTMLDivElement | null>(null);
@@ -93,13 +95,33 @@ export function TestRowActions({
 
   function remove() {
     startTransition(async () => {
-      const result = await deleteTestAction(test.id);
+      const result = await deleteTestAction(
+        test.id,
+        test.hasAttempts ? { permanent: true } : undefined,
+      );
       if (!result.ok) {
         toast(result.error, "error");
         setDeleteOpen(false);
         return;
       }
       toast(`Tes "${test.title}" dihapus.`);
+      setDeleteOpen(false);
+      router.refresh();
+    });
+  }
+
+  function archive() {
+    startTransition(async () => {
+      const result = await setTestStatusAction({
+        testId: test.id,
+        status: "archived",
+      });
+      if (!result.ok) {
+        toast(result.error, "error");
+        setDeleteOpen(false);
+        return;
+      }
+      toast(`Tes "${test.title}" diarsipkan.`);
       setDeleteOpen(false);
       router.refresh();
     });
@@ -165,15 +187,10 @@ export function TestRowActions({
                 <button
                   type="button"
                   role="menuitem"
-                  disabled={test.hasAttempts}
-                  title={
-                    test.hasAttempts
-                      ? "Tes tidak dapat dihapus karena sudah ada pengerjaan"
-                      : undefined
-                  }
-                  className="px-3 py-2 text-left text-sm text-[#A62626] hover:bg-[#FDF2F2] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+                  className="px-3 py-2 text-left text-sm text-[#A62626] hover:bg-[#FDF2F2] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
                   onClick={() => {
                     setMenuOpen(false);
+                    setPermanentConfirmed(false);
                     setDeleteOpen(true);
                   }}
                 >
@@ -188,27 +205,82 @@ export function TestRowActions({
 
       <Dialog
         open={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        title={`Hapus tes "${test.title}"?`}
-        description="Tes, soal, opsi, kunci, dan medianya akan dihapus permanen."
+        onClose={() => {
+          setDeleteOpen(false);
+          setPermanentConfirmed(false);
+        }}
+        title={
+          test.hasAttempts
+            ? `Kelola tes "${test.title}"`
+            : `Hapus tes "${test.title}"?`
+        }
+        description={
+          test.hasAttempts
+            ? "Tes ini sudah dikerjakan murid. Arsipkan untuk menyembunyikannya dari murid tanpa menghapus data dan hasil."
+            : "Tes, soal, opsi, kunci, dan medianya akan dihapus permanen."
+        }
         footer={
           <>
             <Button
               variant="secondary"
-              onClick={() => setDeleteOpen(false)}
+              onClick={() => {
+                setDeleteOpen(false);
+                setPermanentConfirmed(false);
+              }}
               disabled={pending}
             >
               Batal
             </Button>
-            <Button variant="danger" onClick={remove} loading={pending}>
-              Hapus
-            </Button>
+            {test.hasAttempts ? (
+              <>
+                <Button variant="secondary" onClick={archive} loading={pending}>
+                  Arsipkan tes
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={remove}
+                  loading={pending}
+                  disabled={!permanentConfirmed}
+                >
+                  Hapus permanen
+                </Button>
+              </>
+            ) : (
+              <Button variant="danger" onClick={remove} loading={pending}>
+                Hapus
+              </Button>
+            )}
           </>
         }
       >
-        <p className="text-sm text-text-muted">
-          Tes yang sudah memiliki pengerjaan tidak dapat dihapus.
-        </p>
+        {test.hasAttempts ? (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-text-muted">
+              Menghapus permanen akan menghilangkan tes, soal, kunci, media,
+              dan seluruh hasil pengerjaan. Pastikan backup bank soal sudah
+              diunduh terlebih dahulu.
+            </p>
+            <label className="flex items-start gap-2 text-sm text-text">
+              <input
+                type="checkbox"
+                checked={permanentConfirmed}
+                onChange={(event) =>
+                  setPermanentConfirmed(event.target.checked)
+                }
+                disabled={pending}
+                className="mt-0.5 size-4 shrink-0 accent-[var(--color-primary)]"
+              />
+              <span>
+                Saya memahami hasil pengerjaan akan hilang permanen dan saya
+                sudah mengunduh backup bank soal.
+              </span>
+            </label>
+          </div>
+        ) : (
+          <p className="text-sm text-text-muted">
+            Tes, soal, opsi, kunci, dan medianya akan dihapus permanen.
+          </p>
+        )}
       </Dialog>
     </>
   );

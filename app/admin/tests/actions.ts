@@ -681,6 +681,7 @@ export async function deleteQuestionAction(
 
 export async function deleteTestAction(
   testId: string,
+  options?: { permanent?: boolean },
 ): Promise<TestActionResult> {
   const denied = await guardOwner();
   if (denied) return denied;
@@ -703,10 +704,11 @@ export async function deleteTestAction(
     .select("id", { count: "exact", head: true })
     .eq("test_id", testId);
 
-  if ((attemptCount ?? 0) > 0) {
+  if ((attemptCount ?? 0) > 0 && !options?.permanent) {
     return {
       ok: false,
-      error: "Tes tidak dapat dihapus karena sudah ada pengerjaan.",
+      error:
+        "Tes sudah ada pengerjaan. Arsipkan tes, atau hapus permanen dengan konfirmasi khusus.",
     };
   }
 
@@ -752,7 +754,37 @@ export async function deleteTestAction(
     return { ok: false, error: "Gagal menghapus tes. Coba lagi." };
   }
 
-  await removeMedia([...new Set([...mediaPaths, ...testPaths])]);
+  // Hapus hanya file media yang sudah tidak dirujuk tes/soal/opsi lain.
+  const candidates = [...new Set([...mediaPaths, ...testPaths])];
+  if (candidates.length > 0) {
+    const referenced = new Set<string>();
+    const collectPaths = (value: unknown): void => {
+      if (typeof value === "string") {
+        if (/^(audio|images|avatars|pdfs)\//.test(value)) referenced.add(value);
+      } else if (Array.isArray(value)) {
+        value.forEach(collectPaths);
+      } else if (typeof value === "object" && value !== null) {
+        Object.values(value).forEach(collectPaths);
+      }
+    };
+    const [remainingTests, remainingQuestions, remainingOptions] =
+      await Promise.all([
+        supabase
+          .from("tests")
+          .select("pdf_path, student_pdf_path, listening_audio_path"),
+        supabase
+          .from("questions")
+          .select("image_path, audio_path, interaction_config"),
+        supabase
+          .from("question_options")
+          .select("image_path")
+          .not("image_path", "is", null),
+      ]);
+    collectPaths(remainingTests.data ?? []);
+    collectPaths(remainingQuestions.data ?? []);
+    collectPaths(remainingOptions.data ?? []);
+    await removeMedia(candidates.filter((path) => !referenced.has(path)));
+  }
 
   revalidatePath("/admin/tests");
   revalidatePath("/admin");

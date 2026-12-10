@@ -70,7 +70,35 @@ export async function buildQuestionBankBackup(): Promise<BackupResult> {
       return question;
     });
 
-    exportedTests.push({ ...test, questions });
+    const attemptsResult = await admin
+      .from("attempts")
+      .select("*")
+      .eq("test_id", test.id)
+      .order("started_at", { ascending: true });
+    if (attemptsResult.error) throw new Error(attemptsResult.error.message);
+    const attemptRows = attemptsResult.data ?? [];
+    const answersByAttempt = new Map<string, unknown[]>();
+    if (attemptRows.length > 0) {
+      const answersResult = await admin
+        .from("attempt_answers")
+        .select("*")
+        .in(
+          "attempt_id",
+          attemptRows.map((attempt) => attempt.id),
+        );
+      if (answersResult.error) throw new Error(answersResult.error.message);
+      for (const answer of answersResult.data ?? []) {
+        const list = answersByAttempt.get(answer.attempt_id) ?? [];
+        list.push(answer);
+        answersByAttempt.set(answer.attempt_id, list);
+      }
+    }
+    const attempts = attemptRows.map((attempt) => ({
+      ...attempt,
+      answers: answersByAttempt.get(attempt.id) ?? [],
+    }));
+
+    exportedTests.push({ ...test, questions, attempts });
   }
 
   const skippedMedia: string[] = [];
