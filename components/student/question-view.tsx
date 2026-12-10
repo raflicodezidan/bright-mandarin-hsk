@@ -1,3 +1,4 @@
+import { PromptText } from "@/components/ui/prompt-text";
 import { cn } from "@/lib/utils";
 
 export type QuestionViewOption = {
@@ -39,7 +40,7 @@ export function QuestionView({
       </header>
 
       <p className="font-cjk text-question" lang="zh-Hans">
-        {question.prompt}
+        <PromptText text={question.prompt} />
       </p>
 
       {question.audioUrl ? (

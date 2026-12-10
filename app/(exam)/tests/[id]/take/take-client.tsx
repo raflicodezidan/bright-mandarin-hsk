@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { QuestionView } from "@/components/student/question-view";
+import { PromptText } from "@/components/ui/prompt-text";
 import type { PdfOverlay } from "@/components/student/pdf-page-overlays";
 import { PdfQuestionView } from "@/components/student/pdf-question-view";
 import { RearrangeAnswer } from "@/components/student/rearrange-answer";
@@ -299,7 +300,9 @@ function InteractiveQuestionView({
         <div className="flex flex-col gap-3">
           <p className="text-xs text-text-muted">Klik kotak kosong untuk memilih kata Hanzi yang tepat.</p>
           <div className="relative inline-flex items-center gap-2 font-cjk text-question" lang="zh-Hans">
-            <span>{question.prompt.split("{{blank}}")[0]}</span>
+            <span>
+              <PromptText text={question.prompt.split("{{blank}}")[0]} />
+            </span>
             <span className="relative inline-flex">
               <button
                 ref={hanziTriggerRef}
@@ -368,11 +371,15 @@ function InteractiveQuestionView({
                 </div>
               ) : null}
             </span>
-            <span>{question.prompt.split("{{blank}}")[1] ?? ""}</span>
+            <span>
+              <PromptText text={question.prompt.split("{{blank}}")[1] ?? ""} />
+            </span>
           </div>
         </div>
       ) : (
-        <p className="font-cjk text-question" lang="zh-Hans">{question.prompt}</p>
+        <p className="font-cjk text-question" lang="zh-Hans">
+          <PromptText text={question.prompt} />
+        </p>
       )}
 
       {/* ── Matching ────────────────────────────────────────────────────── */}

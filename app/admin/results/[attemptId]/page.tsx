@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ResetAttemptButton } from "@/components/admin/results/reset-attempt-button";
+import { PromptText } from "@/components/ui/prompt-text";
 import { AttemptTeacherNotesCard } from "@/components/admin/results/attempt-teacher-notes-card";
 import { createClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/auth";
@@ -269,7 +270,7 @@ export default async function ResultDetailPage({
                     </TableCell>
                     <TableCell>
                       <p className="line-clamp-2 max-w-md font-cjk text-sm" lang="zh-Hans">
-                        {question.prompt}
+                        <PromptText text={question.prompt} />
                       </p>
                     </TableCell>
                     <TableCell>

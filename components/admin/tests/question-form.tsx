@@ -378,7 +378,7 @@ export function QuestionForm({
         <Field
           label="Teks soal"
           htmlFor="question-prompt"
-          hint="Mendukung karakter Mandarin."
+          hint="Mendukung karakter Mandarin. Pinyin di atas kata: tulis kata|pinyin| (contoh: 学|xué|)."
           required
         >
           <Textarea

@@ -8,6 +8,7 @@ import {
   PdfQuestionDocument,
   type PdfOverlay,
 } from "@/components/student/pdf-page-overlays";
+import { PromptText as RubyPromptText } from "@/components/ui/prompt-text";
 import { RearrangeAnswer } from "@/components/student/rearrange-answer";
 import { cn } from "@/lib/utils";
 
@@ -44,12 +45,12 @@ function letter(index: number): string {
 
 function PromptText({ prompt }: { prompt: string }) {
   const parts = prompt.split("{{blank}}");
-  if (parts.length === 1) return <>{prompt}</>;
+  if (parts.length === 1) return <RubyPromptText text={prompt} />;
   return (
     <>
       {parts.map((part, index) => (
         <React.Fragment key={index}>
-          {part}
+          <RubyPromptText text={part} />
           {index < parts.length - 1 ? (
             <span
               aria-label="bagian kosong"
