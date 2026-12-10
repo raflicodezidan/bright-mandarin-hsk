@@ -319,7 +319,8 @@ function WritingView({
         className="w-full rounded-[3px] border border-border-strong bg-surface px-3 py-2 font-cjk text-base leading-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
       />
       <p className="text-xs text-text-muted tabular">
-        {text.length} / {maxChars} karakter
+        {text.length} / {maxChars} karakter · Tulis dalam bahasa Mandarin
+        (Hanzi).
       </p>
     </div>
   );
@@ -404,9 +405,7 @@ function MatchingView({
     if (!pendingLeft) return;
     onAssign(pendingLeft, id);
     // Lanjut ke kiri berikutnya yang belum punya pasangan
-    const lefts = config.leftItems ?? [];
-    const nextLeft = lefts.find((item) => item.id !== pendingLeft && !matches[item.id]);
-    setPendingLeft(nextLeft?.id ?? null);
+    setPendingLeft(null);
   }
 
   const leftItems = config.leftItems ?? [];
