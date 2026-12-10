@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { TestRowActions } from "@/components/admin/tests/test-row-actions";
 import { RestoreBackupDialog } from "@/components/admin/tests/restore-backup-dialog";
+import { BackupDialog } from "@/components/admin/tests/backup-dialog";
 import { createClient } from "@/lib/supabase/server";
 import { isManagerRole, isOwnerRole, requireStaff } from "@/lib/auth";
 import { formatDuration } from "@/lib/format";
@@ -77,9 +78,7 @@ export default async function AdminTestsPage() {
         actions={
           isOwner ? (
             <>
-              <LinkButton href="/admin/backup" variant="secondary">
-                Backup bank soal
-              </LinkButton>
+              <BackupDialog tests={tests} />
               <RestoreBackupDialog />
               <LinkButton href="/admin/tests/new">Buat tes</LinkButton>
             </>

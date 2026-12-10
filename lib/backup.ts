@@ -12,6 +12,11 @@ export type BackupResult = {
   skippedMedia: string[];
 };
 
+export type BackupOptions = {
+  testIds?: string[];
+  sections?: ("listening" | "reading")[];
+};
+
 const MAX_MEDIA_FILE_BYTES = 25 * 1024 * 1024;
 
 function collectMediaPaths(value: unknown, out: Set<string>): void {
@@ -30,15 +35,21 @@ function collectMediaPaths(value: unknown, out: Set<string>): void {
  * dirujuk (folder media/). File media yang gagal diunduh atau melebihi
  * 25 MB dicatat di manifest.json, tidak menggagalkan seluruh backup.
  */
-export async function buildQuestionBankBackup(): Promise<BackupResult> {
+export async function buildQuestionBankBackup(
+  options: BackupOptions = {},
+): Promise<BackupResult> {
   const admin = createAdminClient();
   const zip = new JSZip();
   const mediaPaths = new Set<string>();
 
-  const testsResult = await admin
+  let testsQuery = admin
     .from("tests")
     .select("*")
     .order("created_at", { ascending: true });
+  if (options.testIds && options.testIds.length > 0) {
+    testsQuery = testsQuery.in("id", options.testIds);
+  }
+  const testsResult = await testsQuery;
   if (testsResult.error) throw new Error(testsResult.error.message);
 
   const exportedTests = [];
@@ -51,13 +62,17 @@ export async function buildQuestionBankBackup(): Promise<BackupResult> {
       mediaPaths.add(test.listening_audio_path);
     }
 
-    const questionsResult = await admin
+    let questionsQuery = admin
       .from("questions")
       .select(
         "*, question_options(*), answer_keys(correct_option_id), interactive_answer_keys(answer)",
       )
       .eq("test_id", test.id)
       .order("position", { ascending: true });
+    if (options.sections && options.sections.length > 0) {
+      questionsQuery = questionsQuery.in("section", options.sections);
+    }
+    const questionsResult = await questionsQuery;
     if (questionsResult.error) throw new Error(questionsResult.error.message);
 
     const questions = (questionsResult.data ?? []).map((question) => {
@@ -70,13 +85,19 @@ export async function buildQuestionBankBackup(): Promise<BackupResult> {
       return question;
     });
 
-    const attemptsResult = await admin
-      .from("attempts")
-      .select("*")
-      .eq("test_id", test.id)
-      .order("started_at", { ascending: true });
-    if (attemptsResult.error) throw new Error(attemptsResult.error.message);
-    const attemptRows = attemptsResult.data ?? [];
+    const attemptRows =
+      options.sections && options.sections.length > 0
+        ? []
+        : await (async () => {
+            const attemptsResult = await admin
+              .from("attempts")
+              .select("*")
+              .eq("test_id", test.id)
+              .order("started_at", { ascending: true });
+            if (attemptsResult.error)
+              throw new Error(attemptsResult.error.message);
+            return attemptsResult.data ?? [];
+          })();
     const answersByAttempt = new Map<string, unknown[]>();
     if (attemptRows.length > 0) {
       const answersResult = await admin
@@ -125,6 +146,10 @@ export async function buildQuestionBankBackup(): Promise<BackupResult> {
   const manifest = {
     exportedAt: new Date().toISOString(),
     version: 1,
+    scope: {
+      testIds: options.testIds ?? "all",
+      sections: options.sections ?? "all",
+    },
     testCount: exportedTests.length,
     questionCount,
     mediaCount,

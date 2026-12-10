@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { getSessionProfile, isOwnerRole } from "@/lib/auth";
 
 // Arsip disusun dari database dan storage saat diminta; jangan di-cache.
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  * Unduhan backup seluruh bank soal (khusus owner): ZIP berisi backup.json,
  * manifest.json, dan folder media/.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   const session = await getSessionProfile();
   if (
     !session ||
@@ -22,8 +22,16 @@ export async function GET() {
   }
 
   try {
+    const testIds = [...new Set(
+      (request.nextUrl.searchParams.get("tests") ?? "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter((value) => /^[0-9a-f-]{36}$/i.test(value)),
+    )];
     const { buildQuestionBankBackup } = await import("@/lib/backup");
-    const backup = await buildQuestionBankBackup();
+    const backup = await buildQuestionBankBackup({
+      testIds: testIds.length > 0 ? testIds : undefined,
+    });
     return new Response(backup.blob, {
       status: 200,
       headers: {
